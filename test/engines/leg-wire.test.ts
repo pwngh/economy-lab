@@ -16,12 +16,12 @@ import assert from 'node:assert/strict';
 import '#test/support/dist-guard.ts';
 
 import { decodeAmountWire, toAmount } from '#src/money.ts';
+import { storeUrls } from '#src/env.ts';
 import { spendable } from '#src/accounts.ts';
 import {
   makeIsolatedMysqlStore,
   makeIsolatedPostgresStore,
   testMysqlUrl,
-  testPostgresUrl,
 } from '#test/support/adapters.ts';
 import { fixedClock, seededDigest } from '#test/support/capabilities.ts';
 
@@ -30,7 +30,8 @@ import type { MysqlPool } from '@pwngh/economy-mysql';
 import type { PgPool } from '@pwngh/economy-postgres';
 
 const mysqlUrl = testMysqlUrl(process.env);
-const postgresUrl = testPostgresUrl(process.env);
+// Null unless the environment names a Postgres rig, so a bare clone skips like the MySQL side.
+const postgresUrl = storeUrls(process.env).postgres;
 
 // Minor units whose major rendering differs from the digits themselves, so a value written in the
 // wrong unit cannot decode back to the right number. 60_000n is `CREDIT:600.00` canonically and
