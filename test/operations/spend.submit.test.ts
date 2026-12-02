@@ -136,6 +136,10 @@ describe('A Merchant-Funded Spend Pays No Seller For Promo Credit', () => {
       }),
     );
     assert.equal(outcome.status, 'committed');
+    assert.equal(
+      outcome.status === 'committed' && outcome.transaction.meta.merchantFunded,
+      true,
+    );
   }
   const balances = async (economy: Economy) => ({
     points: (await economy.read.balance(promo('usr_member'))).minor,
