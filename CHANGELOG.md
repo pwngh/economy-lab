@@ -6,6 +6,7 @@ Notable changes to `@pwngh/economy-lab`, newest first. Dates are npm publish dat
 
 ### Added
 
+- `spend.merchantFunded` pays no seller for the part paid with promo credit; the posting retires the grant and records `merchantFunded` in its meta.
 - `TableSizes` and `CapacityReport.tables` carry `entitlements`, counting revoked and live rows alike. `read.capacity()` states a fact past `CAPACITY_THRESHOLDS.tableRows` naming the table
   as one row per purchase and its retention as a host policy decision. Breaking: a custom `Store`
   offering `tableSizes` must return the count.

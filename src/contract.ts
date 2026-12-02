@@ -118,6 +118,11 @@ export type Operation =
        * to `buyerId`) for a self-purchase.
        */
       giftTo?: string;
+      /**
+       * The merchant funds the part paid with promo credit: sellers earn nothing on it and
+       * `REVENUE` pays no one. Omitted, sellers are paid for that part from `REVENUE`.
+       */
+      merchantFunded?: boolean;
     }
   | {
       kind: 'refund';

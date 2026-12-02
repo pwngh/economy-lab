@@ -92,7 +92,7 @@ describe('The Wire Contract Is Pinned', () => {
         );
       }
     }
-    assert.equal(compared, 46, `compared ${compared} declared fields`);
+    assert.equal(compared, 47, `compared ${compared} declared fields`);
     assert.deepEqual(missing.sort(), [...SERVER_SET].sort());
   });
 
