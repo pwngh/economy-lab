@@ -14,6 +14,8 @@ Notable changes to `@pwngh/economy-lab`, newest first. Dates are npm publish dat
 - A `hold`, `capture` or `release` replayed under its `idempotencyKey` with different inputs throws `OP.MALFORMED`.
 - `Hold`, `HoldState` and `HOLD_STATES` describe one buyer hold. Breaking: a custom `Store` and `Unit` carry `holds`, a `HoldStore`.
 - `runStoreConformance` in `@pwngh/economy-conformance` covers `HoldStore`, and `./sql-kit` publishes `rowToHold`.
+- `Wallet.held` is the credit open holds set aside, outside `spendable` and `promo`; `read.holds(userId)` lists a user's open holds, soonest expiry first.
+- `GET /v1/holds` answers a user's open holds in one page, and `createClient` carries `holds(userId?)`.
 
 ### Changed
 

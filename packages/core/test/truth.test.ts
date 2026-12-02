@@ -242,7 +242,7 @@ test('capabilities is honest: every listed route answers, unlisted probes 404', 
   const caps = app.capabilities();
   // Exact: the loop below walks whatever this returns, so a floor lets a dropped route leave the
   // walk unnoticed, and an added one arrive unwalked.
-  assert.equal(caps.routes.length, 12, 'writes plus the read family');
+  assert.equal(caps.routes.length, 13, 'writes plus the read family');
   for (const r of caps.routes) {
     if (r.path === '/v1/posting/:txnId') {
       continue; // 404 for an unknown txn is its contract; the lab reads test covers it

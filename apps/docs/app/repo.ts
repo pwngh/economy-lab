@@ -13,7 +13,7 @@
 // anchors can't drift out from under the links. Bump REPO_REF when re-pointing the docs at a newer
 // snapshot, then re-anchor the chips; app/anchors.test.ts fails while they disagree.
 export const REPO_URL = 'https://github.com/pwngh/economy-lab';
-export const REPO_REF = 'f321d0c64820c2cc68c4d06137e8d9a8ab9aa6f2';
+export const REPO_REF = '85f12f37aa07fddbd65fdc901643ec65c9cd8c87';
 
 /**
  * Turn a `sourceRefs` chip (`path · symbol`) into a GitHub blob URL at the pinned ref. An optional

@@ -406,6 +406,12 @@ export const ROUTES: readonly RouteRow[] = [
   },
   {
     method: 'GET',
+    path: '/v1/holds',
+    summary: 'Open holds, soonest expiry first, in one page.',
+    when: 'reads',
+  },
+  {
+    method: 'GET',
     path: '/v1/rates',
     summary: 'The buy, par, and payout rates in force.',
     when: 'reads',
@@ -558,6 +564,7 @@ const QUERY_PARAMS: Record<string, ReadonlyArray<Record<string, unknown>>> = {
     LIMIT_PARAM,
     CURSOR_PARAM,
   ],
+  '/v1/holds': [USER_ID_PARAM],
 };
 
 function pathParamsOf(path: string): Record<string, unknown>[] {

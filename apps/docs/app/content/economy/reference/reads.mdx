@@ -5,8 +5,8 @@ order: 10
 status: stable
 sourceRefs:
   [
-    'src/contract.ts#L682 · Economy.read',
-    'src/economy.ts#L143 · read',
+    'src/contract.ts#L683 · Economy.read',
+    'src/economy.ts#L145 · read',
     'test/economy.read.test.ts',
   ]
 apiRefs: ['interfaces/economy-lab.Economy']
@@ -154,11 +154,14 @@ This is the read an external verifier walks to recompute each hash and confirm n
 
 ## The storefront reads
 
-Four per-user reads compose the storefront and creator dashboards, each one call:
+Five per-user reads compose the storefront and creator dashboards, each one call:
 
-- `read.wallet(userId)` — the three balances plus `payableNow`, the earned portion past
-  its [maturity horizon](/economy/concepts/credit-maturity/): exactly what a payout
-  request could draw this instant. A user who never transacted reads as zeros.
+- `read.wallet(userId)` — the three balances plus `held` and `payableNow`. `held` is the credit
+  open [holds](/economy/reference/operations/hold/) set aside, outside `spendable` and `promo`.
+  `payableNow` is the earned portion past its [maturity horizon](/economy/concepts/credit-maturity/):
+  exactly what a payout request could draw this instant. A user who never transacted reads as zeros.
+- `read.holds(userId)` — the user's open holds, soonest `expiresAt` first. A hold leaves the list
+  once it is captured, released, or expired.
 - `read.entitlements(userId)` — one row per SKU the user holds a non-revoked grant on, expired
   included, sorted by sku. Each row names the sources that granted it and the longest of their
   expiries.
@@ -167,7 +170,7 @@ Four per-user reads compose the storefront and creator dashboards, each one call
 - `read.payouts({ userId })` — the payout board narrowed to one user, pushed down on every
   engine.
 
-Over HTTP the same four serve under `/v1` with principal scoping — see the
+Over HTTP the same five serve under `/v1` with principal scoping — see the
 [HTTP service](/economy/reference/http-service/).
 
 ## The solvency proof

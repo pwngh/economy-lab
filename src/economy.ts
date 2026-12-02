@@ -34,6 +34,8 @@ import {
 import {
   currency,
   earned,
+  held,
+  heldPromo,
   isDebitNormal,
   isShardedBase,
   isWalletAccount,
@@ -150,17 +152,27 @@ export function createEconomy(ports: Ports): Economy {
       entitled: (userId, sku, options) =>
         store.entitlements.owns(userId, sku, options),
       wallet: async (userId, options) => {
-        const [spend, earn, promoBal, payableNow] = await Promise.all([
-          cachedBalance(ctx, store.ledger, spendable(userId), options),
-          cachedBalance(ctx, store.ledger, earned(userId), options),
-          cachedBalance(ctx, store.ledger, promo(userId), options),
-          maturedBalance(store.ledger, earned(userId), ctx.clock.now(), {
-            config: ctx.config,
-            ...(options?.signal ? { signal: options.signal } : {}),
-          }),
-        ]);
-        return { spendable: spend, earned: earn, promo: promoBal, payableNow };
+        const [spend, earn, promoBal, payableNow, heldBal, heldPromoBal] =
+          await Promise.all([
+            cachedBalance(ctx, store.ledger, spendable(userId), options),
+            cachedBalance(ctx, store.ledger, earned(userId), options),
+            cachedBalance(ctx, store.ledger, promo(userId), options),
+            maturedBalance(store.ledger, earned(userId), ctx.clock.now(), {
+              config: ctx.config,
+              ...(options?.signal ? { signal: options.signal } : {}),
+            }),
+            cachedBalance(ctx, store.ledger, held(userId), options),
+            cachedBalance(ctx, store.ledger, heldPromo(userId), options),
+          ]);
+        return {
+          spendable: spend,
+          earned: earn,
+          promo: promoBal,
+          held: toAmount('CREDIT', heldBal.minor + heldPromoBal.minor),
+          payableNow,
+        };
       },
+      holds: (userId, options) => store.holds.listOpen(userId, options),
       entitlements: (userId, options) =>
         store.entitlements.list(userId, options),
       subscriptions: (userId, options) =>

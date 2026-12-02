@@ -24,6 +24,7 @@ import type {
   Meter,
   CallOptions,
   EntitlementGrant,
+  Hold,
   PayeeDirectory,
   CatalogPort,
   Posting,
@@ -718,6 +719,11 @@ export interface Economy {
      */
     wallet(userId: string, options?: CallOptions): Promise<Wallet>;
     /**
+     * The user's open holds, soonest `expiresAt` first. A hold leaves the list once a capture, a
+     * release, or the expiry sweep closes it. Delegates to `HoldStore.listOpen`.
+     */
+    holds(userId: string, options?: CallOptions): AsyncIterable<Hold>;
+    /**
      * The user's non-revoked entitlement grants, expired included, sorted by sku. Delegates
      * to `EntitlementStore.list`.
      */
@@ -827,11 +833,13 @@ export interface Economy {
   close(): Promise<void>;
 }
 
-/** What `read.wallet()` reports: the three balances plus the matured, payable-now portion. */
+/** What `read.wallet()` reports: the balances plus the matured, payable-now portion. */
 export type Wallet = {
   spendable: Amount;
   earned: Amount;
   promo: Amount;
+  /** Credit open holds set aside, promo and spendable together; in neither of those two. */
+  held: Amount;
   /** The earned portion past its maturity horizon — what a payout request could draw now. */
   payableNow: Amount;
 };

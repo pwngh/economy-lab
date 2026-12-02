@@ -7,7 +7,7 @@ status: stable
 sourceRefs:
   [
     'src/contract.ts#L71-L78 · Principal',
-    'src/economy.ts#L929-L932 · authorize',
+    'src/economy.ts#L941-L944 · authorize',
   ]
 related:
   [
@@ -78,7 +78,7 @@ A `user` actor can only move money out of accounts it owns, and can never run a 
 1. **Privileged operations are closed to `user` actors.** The set `RESTRICTED_TO_PRIVILEGED` lists every kind a `user` may never run.
 2. **A `user` may only debit accounts it owns.** The gate checks that every account the operation _drains_ belongs to the caller. Paying _into_ a stranger's account is fine.
 
-The privileged set is, per <SourceLink to="src/economy.ts#L1450-L1461 · RESTRICTED_TO_PRIVILEGED">source</SourceLink>:
+The privileged set is, per <SourceLink to="src/economy.ts#L1472-L1483 · RESTRICTED_TO_PRIVILEGED">source</SourceLink>:
 
 | Restricted operation                     | Why a `user` is barred                                                                                     |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -94,17 +94,17 @@ The privileged set is, per <SourceLink to="src/economy.ts#L1450-L1461 · RESTRIC
 
 ## How it's enforced
 
-`authorize(operation)` runs near the top of `submit`. It runs right after the request's shape is validated and before the money transaction opens — a refused request never opens one (see <SourceLink to="src/economy.ts#L929 · authorize">source</SourceLink>).
+`authorize(operation)` runs near the top of `submit`. It runs right after the request's shape is validated and before the money transaction opens — a refused request never opens one (see <SourceLink to="src/economy.ts#L941 · authorize">source</SourceLink>).
 
 The gate applies three rules:
 
 - An `operator` returns immediately, full access, postings fully audited.
 - A `system` actor returns immediately, full access.
-- A `user` is checked against `RESTRICTED_TO_PRIVILEGED`, and a match throws `AUTH.UNAUTHORIZED`. Otherwise, for each account in `debitedUserAccounts(operation)`, the gate verifies `ownedBy(account, userId)`. An account belongs to a user when its id is prefixed `userId:` (see <SourceLink to="src/economy.ts#L1440-L1442 · ownedBy">source</SourceLink>).
+- A `user` is checked against `RESTRICTED_TO_PRIVILEGED`, and a match throws `AUTH.UNAUTHORIZED`. Otherwise, for each account in `debitedUserAccounts(operation)`, the gate verifies `ownedBy(account, userId)`. An account belongs to a user when its id is prefixed `userId:` (see <SourceLink to="src/economy.ts#L1452-L1454 · ownedBy">source</SourceLink>).
 
 `debitedUserAccounts` is narrow by design: it returns only the _drained_ user accounts an operation touches, not every account it locks. For a `spend` those are the buyer's [`promo`](/economy/concepts/accounts-and-double-entry/) and `spendable`. For a `subscribe`, they are the same. For a `requestPayout`, the drained account is the user's `earned`.
 
-Accounts being paid _into_, and platform accounts, are left out. Only a drained account has to belong to the caller (see <SourceLink to="src/economy.ts#L954 · debitedUserAccounts">source</SourceLink>).
+Accounts being paid _into_, and platform accounts, are left out. Only a drained account has to belong to the caller (see <SourceLink to="src/economy.ts#L966 · debitedUserAccounts">source</SourceLink>).
 
 <Callout type="warning">
   A failed authorization is a thrown `AUTH.UNAUTHORIZED` fault, not a `rejected`
