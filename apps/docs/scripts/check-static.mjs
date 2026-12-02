@@ -79,7 +79,8 @@ if (offenders.length > 0) {
 // Because of that duplication the edit tier grows faster than the run tier, so its headroom is
 // proportional to its budget rather than a flat margin. Only an owner re-baselines these three.
 const LOADER_BUDGET = 5_000;
-const RUN_TIER_BUDGET = 350_000;
+// Re-baselined by the owner on 2026-12-02: partial refunds added about 3.5 KB to the run tier.
+const RUN_TIER_BUDGET = 353_000;
 const EDIT_TIER_BUDGET = 520_000;
 const runnerDir = join(BUILD_DIR, 'runner');
 const isEditTier = (f) =>
