@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 654 378" role="img" aria-label="A terminal: shop.mts prints the balances after a 50-credit sale and after a partial refund of 10, split as 6 credits and 4 promo; a refund past what the order has left is rejected, and the ledger is conserved. Then npm run demo:balances passes 52 of 52 tests on memory, PostgreSQL, MySQL and HTTP.">
+<rect width="654" height="378" rx="10" fill="#0d1117"/>
+<circle cx="22" cy="20" r="6" fill="#ff5f56"/><circle cx="42" cy="20" r="6" fill="#ffbd2e"/><circle cx="62" cy="20" r="6" fill="#27c93f"/>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" xml:space="preserve">
+<text x="24" y="62" fill="#e6edf3">$ node shop.mts</text>
+<text x="24" y="84" fill="#9aa3ad">{ ada: 'CREDIT:50.00', adaPromo: 'CREDIT:0.00', ben: 'CREDIT:27.00' }</text>
+<text x="24" y="106" fill="#9aa3ad">{ ada: 'CREDIT:56.00', adaPromo: 'CREDIT:4.00', ben: 'CREDIT:21.60' }</text>
+<text x="24" y="128" fill="#9aa3ad">rejected REFUND_EXCEEDS_ORDER</text>
+<text x="24" y="150" fill="#7ee787">true</text>
+<text x="24" y="194" fill="#e6edf3">$ npm run demo:balances</text>
+<text x="24" y="216" fill="#9aa3ad">balance proof: starting fresh PostgreSQL and MySQL on a private network</text>
+<text x="24" y="238" fill="#7ee787">✔ balance holds (memory) (645.544034ms)</text>
+<text x="24" y="260" fill="#7ee787">✔ balance holds (postgres) (2570.324337ms)</text>
+<text x="24" y="282" fill="#7ee787">✔ balance holds (mysql) (2849.298822ms)</text>
+<text x="24" y="304" fill="#7ee787">✔ balance holds (http) (1598.041795ms)</text>
+<text x="24" y="326" fill="#9aa3ad">counted: 1 files, 52 tests, 52 pass, 0 fail, 0 skip</text>
+<text x="24" y="348" fill="#7ee787">balance proof: passed with memory, PostgreSQL, MySQL, and HTTP</text>
+</g>
+</svg>
