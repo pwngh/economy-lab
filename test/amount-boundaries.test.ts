@@ -80,6 +80,7 @@ const WIRE_DECODERS: ReadonlyArray<
   ['saga', { reserve: NON_CANONICAL, payoutUsd: null }],
   ['subscription', { price: NON_CANONICAL }],
   ['promoGrant', { amount: NON_CANONICAL }],
+  ['hold', { amount: NON_CANONICAL, promo: '0' }],
   ['inboxMessage', { operation: { kind: 'topUp', amount: NON_CANONICAL } }],
   ['velocity', { spent: NON_CANONICAL }],
   ['lot', { amount: NON_CANONICAL }],
@@ -352,7 +353,7 @@ describe('Amounts Read Back Are Refused Unless They Are Canonical', () => {
       );
       examined += 1;
     }
-    assert.equal(examined, 14, `round-tripped ${examined} operation kinds`);
+    assert.equal(examined, 17, `round-tripped ${examined} operation kinds`);
   });
 
   test('the inbox column is written from exactly three call sites', () => {

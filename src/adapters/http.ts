@@ -39,6 +39,7 @@ import type {
   InboxStore,
   Ledger,
   OutboxStore,
+  HoldStore,
   PromoStore,
   ReplayStore,
   SagaStore,
@@ -558,6 +559,51 @@ function sessionSubscriptions(
   };
 }
 
+function sessionHolds(transport: Transport, session: string): HoldStore {
+  const at = (method: string): string => `/tx/${session}/holds/${method}`;
+  return {
+    open: async (hold, options) => {
+      await call(
+        transport,
+        at('open'),
+        { hold: encodeWire.hold(hold) },
+        options,
+      );
+    },
+    load: async (key, options) => {
+      const row = await call(transport, at('load'), { key }, options);
+      return row === null ? null : decodeWire.hold(row);
+    },
+    listOpen: async function* (userId, options) {
+      const rows = (await call(
+        transport,
+        at('listOpen'),
+        { userId },
+        options,
+      )) as unknown[];
+      for (const row of rows) {
+        yield decodeWire.hold(row);
+      }
+    },
+    claimDue: async (now, limit, options) => {
+      const rows = (await call(
+        transport,
+        at('claimDue'),
+        { now, limit },
+        options,
+      )) as unknown[];
+      return rows.map(decodeWire.hold);
+    },
+    close: (key, state, closedTxnId, options) =>
+      call(
+        transport,
+        at('close'),
+        { key, state, closedTxnId },
+        options,
+      ) as Promise<boolean>,
+  };
+}
+
 function sessionPromos(transport: Transport, session: string): PromoStore {
   const at = (method: string): string => `/tx/${session}/promos/${method}`;
   return {
@@ -839,6 +885,7 @@ function sessionUnit(transport: Transport, session: string): Unit {
     entitlements: sessionEntitlements(transport, session),
     subscriptions: sessionSubscriptions(transport, session),
     promos: sessionPromos(transport, session),
+    holds: sessionHolds(transport, session),
     // Trust uses the root endpoints, not session-scoped ones. A trust write commits on the
     // server by itself, so it survives a session rollback.
     trust: rootTrust(transport),

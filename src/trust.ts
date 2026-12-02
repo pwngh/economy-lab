@@ -141,8 +141,10 @@ export function riskSubject(
   }
   if (
     operation.kind === 'requestPayout' ||
-    // subscribe moves the user's credit like a spend, so it counts against the same window.
-    operation.kind === 'subscribe'
+    // subscribe moves the user's credit like a spend, so it counts against the same window. A
+    // hold counts its whole amount up front; its capture adds nothing more.
+    operation.kind === 'subscribe' ||
+    operation.kind === 'hold'
   ) {
     return { subject: `out:${operation.userId}`, class: 'out' };
   }
@@ -179,7 +181,8 @@ export function attemptMinor(operation: Operation): bigint {
   if (
     operation.kind === 'topUp' ||
     operation.kind === 'grantPromo' ||
-    operation.kind === 'requestPayout'
+    operation.kind === 'requestPayout' ||
+    operation.kind === 'hold'
   ) {
     return operation.amount.minor;
   }

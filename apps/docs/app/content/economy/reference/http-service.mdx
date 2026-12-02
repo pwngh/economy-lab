@@ -120,7 +120,7 @@ In the status mapping below, a decline is a normal answer and a fault is an HTTP
 
 ### How thrown faults map to status codes
 
-When `submit` throws an <ApiLink to="classes/economy-lab.EconomyError" />, <SourceLink to="src/errors.ts#L479">statusForError</SourceLink> maps it to a status code. The response carries the caller-safe problem fields (`title`, `code`, `retryable`) and never `cause` or stack. Those stay server-side, and so does `detail` apart from a short per-code allowlist — one code uses it today, and the row below says which.
+When `submit` throws an <ApiLink to="classes/economy-lab.EconomyError" />, <SourceLink to="src/errors.ts#L497">statusForError</SourceLink> maps it to a status code. The response carries the caller-safe problem fields (`title`, `code`, `retryable`) and never `cause` or stack. Those stay server-side, and so does `detail` apart from a short per-code allowlist — one code uses it today, and the row below says which.
 
 The mapping is by the error's stable code, and the retry verdict is read before the code, so one code that is raised both ways gets both answers:
 

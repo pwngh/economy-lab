@@ -2,6 +2,30 @@
 
 Notable changes to `@pwngh/economy-lab`, newest first. Dates are npm publish dates.
 
+## Unreleased (0.9.0)
+
+### Added
+
+- `hold` sets a buyer's credit aside before a metered call, promo first and then spendable, into `held(userId)` and `heldPromo(userId)`.
+- `capture` returns a hold and charges `amount` of it as a `spend` in one transaction; `refund` takes the hold key as its `orderId`.
+- `release` returns a whole hold. `capture` and `release` take a `system` or `operator` principal.
+- The worker's `holds` sweep returns each open hold past its `expiresAt`, in its own transaction; a second pass does nothing.
+- `UNKNOWN_HOLD`, `HOLD_CAPTURED`, `HOLD_RELEASED`, `HOLD_EXPIRED` and `CAPTURE_EXCEEDS_HOLD` decline a capture or release by name.
+- A `hold`, `capture` or `release` replayed under its `idempotencyKey` with different inputs throws `OP.MALFORMED`.
+- `Hold`, `HoldState` and `HOLD_STATES` describe one buyer hold. Breaking: a custom `Store` and `Unit` carry `holds`, a `HoldStore`.
+- `runStoreConformance` in `@pwngh/economy-conformance` covers `HoldStore`, and `./sql-kit` publishes `rowToHold`.
+
+### Changed
+
+- Breaking: `SCHEMA_VERSION` is `21`. `packages/postgres/db/postgresql-schema.sql` and `packages/mysql/db/mysql-schema.sql` add the `holds` table and the `held` and `held_promo` account kinds; a schema `20` database is refused at startup.
+- `held` counts toward the trust backing total; `held_promo` is excluded, like `promo`.
+- `reverse` refuses a hold posting; `release` owns that reversal.
+- A `capture` emits `economy.sale.completed`, as a `spend` does.
+
+### Documentation
+
+- The hold, capture and release operation pages, and the `holds` sweep on the background-worker page.
+
 ## 0.8.0 - 2026-12-02
 
 ### Added

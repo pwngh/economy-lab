@@ -115,6 +115,8 @@ export {
   spendable,
   earned,
   promo,
+  held,
+  heldPromo,
   currency,
   SYSTEM,
   ownerOf,
@@ -168,6 +170,9 @@ export {
   reverse,
   reversePayout,
   settlePayout,
+  hold,
+  capture,
+  release,
   idempotencyKey,
 } from '#src/operation.ts';
 
@@ -286,10 +291,17 @@ export type {
   Scheduler,
 } from '#src/ports.ts';
 
-// The read side hands back these domain records: a payout saga, a ledger posting, an outbound
-// event, and the economy's maintenance status.
-export { EVENT_TYPES, EVENT_VERSION } from '#src/ports.ts';
-export type { Saga, Posting, EconomyEvent, EventType } from '#src/ports.ts';
+// The read side hands back these domain records: a payout saga, a buyer hold, a ledger posting,
+// an outbound event, and the economy's maintenance status.
+export { EVENT_TYPES, EVENT_VERSION, HOLD_STATES } from '#src/ports.ts';
+export type {
+  Saga,
+  Hold,
+  HoldState,
+  Posting,
+  EconomyEvent,
+  EventType,
+} from '#src/ports.ts';
 
 // --- Construction from env ---------------------------------------------------------
 //

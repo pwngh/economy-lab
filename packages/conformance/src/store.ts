@@ -33,6 +33,7 @@ import type { Amount } from '@pwngh/economy-lab';
 import type {
   Attempt,
   Checkpoint,
+  Hold,
   InboxMessage,
   Movement,
   OutboxMessage,
@@ -1788,6 +1789,113 @@ async function claimsDuePromosOldestFirstUpToLimit(
   );
 }
 
+function holdRow(key: string, userId: string, expiresAt: number): Hold {
+  return {
+    key,
+    userId,
+    amount: toAmount('CREDIT', 500n),
+    promo: toAmount('CREDIT', 200n),
+    expiresAt,
+    txnId: `txn_conf_hold_${key}`,
+    state: 'OPEN',
+    closedTxnId: null,
+  };
+}
+
+// A second open of one key leaves the first row, as a retried hold must not move its amounts.
+async function opensAHoldOnceAndLoadsIt(store: Store): Promise<void> {
+  const userId = freshUser();
+  const key = `conf_hold_${userId}`;
+  const first = holdRow(key, userId, 9_000);
+  await store.transaction((unit) => unit.holds.open(first));
+  await store.transaction((unit) =>
+    unit.holds.open({ ...first, expiresAt: 1 }),
+  );
+  assert.deepEqual(await store.holds.load(key), first);
+  assert.equal(await store.holds.load(`${key}_missing`), null);
+  assert.equal(await store.holds.load(key.toUpperCase()), null);
+  await assert.rejects(
+    store.transaction(async (unit) => {
+      await unit.holds.open(holdRow(`${key}_rolled`, userId, 9_000));
+      throw new Error('roll back');
+    }),
+  );
+  assert.equal(await store.holds.load(`${key}_rolled`), null);
+}
+
+// close is the hold's one state change, so it must refuse a closed or missing row.
+async function closesAHoldOnce(store: Store): Promise<void> {
+  const userId = freshUser();
+  const key = `conf_hold_close_${userId}`;
+  await store.transaction((unit) => unit.holds.open(holdRow(key, userId, 1)));
+  assert.equal(
+    await store.transaction((unit) =>
+      unit.holds.close(key, 'CAPTURED', 'txn_conf_close'),
+    ),
+    true,
+  );
+  assert.equal(
+    await store.transaction((unit) =>
+      unit.holds.close(key, 'RELEASED', 'txn_conf_close_2'),
+    ),
+    false,
+  );
+  assert.equal(
+    await store.holds.close(`${key}_missing`, 'EXPIRED', 'txn_conf_close_3'),
+    false,
+  );
+  const closed = await store.holds.load(key);
+  assert.equal(closed?.state, 'CAPTURED');
+  assert.equal(closed?.closedTxnId, 'txn_conf_close');
+  assert.deepEqual(await collect(store.holds.listOpen(userId)), []);
+  const due = await store.holds.claimDue(Number.MAX_SAFE_INTEGER, 1_000);
+  assert.equal(
+    due.some((hold) => hold.key === key),
+    false,
+  );
+}
+
+// listOpen is a user's own open holds, soonest expiry first, ties by key in code-unit order.
+async function listsOpenHoldsForOneUserByExpiry(store: Store): Promise<void> {
+  const userId = freshUser();
+  const key = (suffix: string) => `conf_hold_list_${userId}_${suffix}`;
+  const rows = [
+    holdRow(key('c'), userId, 3_000),
+    holdRow(key('b'), userId, 1_000),
+    holdRow(key('a'), userId, 3_000),
+    holdRow(key('closed'), userId, 500),
+    holdRow(key('other'), freshUser(), 500),
+  ];
+  for (const row of rows) {
+    await store.transaction((unit) => unit.holds.open(row));
+  }
+  await store.holds.close(key('closed'), 'RELEASED', 'txn_conf_list_close');
+  assert.deepEqual(
+    (await collect(store.holds.listOpen(userId))).map((hold) => hold.key),
+    [key('b'), key('a'), key('c')],
+  );
+}
+
+// claimDue sorts the whole table by expiresAt before the limit, and the boundary is inclusive.
+async function claimsDueHoldsOldestFirstUpToLimit(store: Store): Promise<void> {
+  const userId = freshUser();
+  const key = (suffix: string) => `conf_hold_due_${userId}_${suffix}`;
+  for (const [suffix, expiresAt] of [
+    ['c', -1_000],
+    ['b', -2_000],
+    ['a', -3_000],
+  ] as const) {
+    await store.transaction((unit) =>
+      unit.holds.open(holdRow(key(suffix), userId, expiresAt)),
+    );
+  }
+  assert.deepEqual(
+    (await store.holds.claimDue(-1_000, 2)).map((hold) => hold.key),
+    [key('a'), key('b')],
+  );
+  assert.equal((await store.holds.claimDue(-1_001, 10)).length, 2);
+}
+
 // Each test's local `mk` overrides only the fields whose behavior it pins.
 function sagaRow(id: string, userId: string, overrides: Partial<Saga>): Saga {
   return {
@@ -3013,7 +3121,7 @@ export function runStoreConformance(
   describe(`Store Conformance: ${name}`, () => {
     // Shadows node:test's `test` for the rest of this suite: every case below is one test in
     // every driver's total, and the count belongs here rather than in a package's tally.
-    const test = countedCases('runStoreConformance', 79, (name, body) =>
+    const test = countedCases('runStoreConformance', 83, (name, body) =>
       nodeTest(name, body),
     );
 
@@ -3203,6 +3311,14 @@ export function runStoreConformance(
       withStore(t, listsEveryLivePromoGrantForOneUser));
     test('streams every promo holder once, closed grants included', (t) =>
       withStore(t, streamsEveryPromoHolderOnce));
+    test('opens a hold once and loads it by key', (t) =>
+      withStore(t, opensAHoldOnceAndLoadsIt));
+    test('closes an open hold once and refuses a closed or missing one', (t) =>
+      withStore(t, closesAHoldOnce));
+    test("lists one user's open holds by expiry, then key", (t) =>
+      withStore(t, listsOpenHoldsForOneUserByExpiry));
+    test('claims due holds oldest first up to the limit', (t) =>
+      withStore(t, claimsDueHoldsOldestFirstUpToLimit));
     test('claims a webhook event id once and dedups every redelivery', (t) =>
       withStore(t, claimsWebhookEventIdOnce));
     test('enumerates an account that has a stored balance row', (t) =>

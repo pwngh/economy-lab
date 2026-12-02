@@ -11,7 +11,7 @@ notes:
     href: 'https://patents.google.com/patent/US3886525'
 sourceRefs:
   [
-    'src/ports.ts#L1730-L1736 · SAGA_STATES',
+    'src/ports.ts#L1764-L1770 · SAGA_STATES',
     'src/operations/requestPayout.ts · requestPayout',
     'src/worker/payouts.ts · advanceDuePayouts',
   ]
@@ -41,7 +41,7 @@ The same shape covers anything that outlives one request. [Subscriptions](/econo
 
 ## The states
 
-`requestPayout` does not pay. It reserves the credits (`debit earned → credit payout_reserve`, two [`CREDIT` legs](/economy/concepts/accounts-and-double-entry/) that cancel out). It also opens a `Saga`: a record whose `state` walks through `SagaState` (see <SourceLink to="src/ports.ts#L1730-L1736 · SAGA_STATES" />).
+`requestPayout` does not pay. It reserves the credits (`debit earned → credit payout_reserve`, two [`CREDIT` legs](/economy/concepts/accounts-and-double-entry/) that cancel out). It also opens a `Saga`: a record whose `state` walks through `SagaState` (see <SourceLink to="src/ports.ts#L1764-L1770 · SAGA_STATES" />).
 
 The enum includes `REQUESTED`, `RESERVED`, `SUBMITTED`, `SETTLED`, and `FAILED`. Normal requests start at `RESERVED`: setting aside the credits and creating the record happen in one database transaction. A crash rolls back both or leaves both committed. The worker does not advance `REQUESTED` rows. Run the example to see the opening record:
 

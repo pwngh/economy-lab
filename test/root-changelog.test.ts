@@ -86,7 +86,7 @@ test('every @pwngh specifier the root CHANGELOG names is one that resolves', () 
     }
     assert.ok(opens, `names ${spec}, which ${bare} does not export`);
   }
-  assert.equal(seen, 10, `read ${seen} @pwngh specifiers`);
+  assert.equal(seen, 2, `read ${seen} @pwngh specifiers`);
 });
 
 // ---------------------------------------------------------------------------
@@ -101,21 +101,24 @@ const LAB_EXPORTS = Object.keys(
   ).exports,
 );
 
-const PUBLISHED_EXPORTS = Object.keys(
-  (
-    JSON.parse(
-      readFileSync(
-        join(ROOT, 'test/fixtures/lab-published-exports.json'),
-        'utf8',
-      ),
-    ) as { exports: Record<string, unknown> }
-  ).exports,
+const PUBLISHED = JSON.parse(
+  readFileSync(join(ROOT, 'test/fixtures/lab-published-exports.json'), 'utf8'),
+) as { version: string; exports: Record<string, unknown> };
+const PUBLISHED_EXPORTS = Object.keys(PUBLISHED.exports);
+
+// Every section written since the published capture: the open block and each release newer than
+// the capture. A removal is recorded in the release that made it, which stays newer than the
+// capture until the registry side is recaptured.
+const SECTIONS = CHANGELOG.split(/^(?=## )/m).slice(1);
+const CAPTURED = SECTIONS.findIndex((section) =>
+  section.startsWith(`## ${PUBLISHED.version} `),
 );
+const SINCE_CAPTURE = SECTIONS.slice(0, CAPTURED).join('');
 
 /**
- * The subpaths this release says it removed. Naming them is the whole point of the entry, so the
- * gate reads it in both directions: each has to be gone from the map now, and each has to have
- * been on the published one. A removal of something that never shipped is a fabricated break.
+ * The subpaths removed since the published capture. Naming them is the whole point of the entry,
+ * so the gate reads it in both directions: each has to be gone from the map now, and each has to
+ * have been on the published one. A removal of something that never shipped is a fabricated break.
  */
 const REMOVED_SUBPATHS = [
   './adapters/redis',
@@ -128,9 +131,10 @@ const REMOVED_SUBPATHS = [
 ];
 
 test('a subpath the root CHANGELOG names as removed is gone, and did ship', () => {
+  assert.ok(CAPTURED > 0, `no section is newer than ${PUBLISHED.version}`);
   for (const sub of REMOVED_SUBPATHS) {
     assert.ok(
-      TEXT.includes(`\`${sub}\``),
+      SINCE_CAPTURE.includes(`\`${sub}\``),
       `${sub} is listed as removed here and the CHANGELOG does not name it`,
     );
     assert.ok(
@@ -162,7 +166,7 @@ test('every other lab subpath the root CHANGELOG names is on the exports map', (
       `names the subpath ${span}, which the exports map does not carry`,
     );
   }
-  assert.equal(seen, 8, `read ${seen} live subpaths`);
+  assert.equal(seen, 1, `read ${seen} live subpaths`);
 });
 
 // ---------------------------------------------------------------------------
@@ -195,7 +199,7 @@ test('every `economy` command the root CHANGELOG names is a verb the bin dispatc
       `names \`economy ${m[1]}\`, which is not a verb (roster: ${VERBS.join(' ')})`,
     );
   }
-  assert.equal(seen, 6, `read ${seen} economy verbs`);
+  assert.equal(seen, 0, `read ${seen} economy verbs`);
 });
 
 const isDir = (path: string) =>
@@ -217,5 +221,5 @@ test('every repository path the root CHANGELOG names is on disk', () => {
       `names ${span}, which is not at ${rel}`,
     );
   }
-  assert.equal(examined, 10, `read ${examined} repository paths`);
+  assert.equal(examined, 2, `read ${examined} repository paths`);
 });

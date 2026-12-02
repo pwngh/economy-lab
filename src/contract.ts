@@ -262,6 +262,43 @@ export type Operation =
        * does not). The reconcile feed still checks amounts against the rail's settlement report.
        */
       providerAmount?: Amount;
+    }
+  // Sets `amount` aside from the user's balance until a capture, a release, or the expiry sweep
+  // closes it. Promo credit is held first, then spendable, the order a spend pays in. The
+  // operation's own `idempotencyKey` names the hold to `capture` and `release`.
+  | {
+      kind: 'hold';
+      idempotencyKey: string;
+      actor: Principal;
+      userId: string;
+      amount: Amount;
+      /** When the hold becomes due for the expiry sweep, in epoch milliseconds. */
+      expiresAt?: number;
+      /** The hold's lifetime from now, in milliseconds. Set this or `expiresAt`, not both. */
+      ttlMs?: number;
+    }
+  // System- or operator-only. Returns the whole hold and charges `amount` of it as a spend in one
+  // transaction: the sale is recorded under the hold key, so `refund` takes the hold key as its
+  // `orderId`. `userId` names the hold's owner (which accounts to lock).
+  | {
+      kind: 'capture';
+      idempotencyKey: string;
+      actor: Principal;
+      userId: string;
+      holdKey: string;
+      amount: Amount;
+      sku: string;
+      recipients: Recipient[];
+      /** As on `spend`: the merchant funds the promo-paid part, and no seller is paid for it. */
+      merchantFunded?: boolean;
+    }
+  // System- or operator-only. Returns the whole hold to the balances it came from.
+  | {
+      kind: 'release';
+      idempotencyKey: string;
+      actor: Principal;
+      userId: string;
+      holdKey: string;
     };
 
 /**
@@ -325,6 +362,15 @@ export type RejectionDetail =
       readonly sku: string;
       /** Which part of the spend disagreed with the host catalog's offer. */
       readonly field: 'sku' | 'price' | 'recipients';
+    }
+  | { readonly reason: 'UNKNOWN_HOLD'; readonly holdKey: string }
+  | { readonly reason: 'HOLD_CAPTURED'; readonly holdKey: string }
+  | { readonly reason: 'HOLD_RELEASED'; readonly holdKey: string }
+  | { readonly reason: 'HOLD_EXPIRED'; readonly holdKey: string }
+  | {
+      readonly reason: 'CAPTURE_EXCEEDS_HOLD';
+      readonly holdKey: string;
+      readonly held: Amount;
     };
 
 /**

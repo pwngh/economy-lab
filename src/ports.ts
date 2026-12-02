@@ -577,6 +577,7 @@ export interface Store {
   entitlements: EntitlementStore;
   subscriptions: SubscriptionStore;
   promos: PromoStore;
+  holds: HoldStore;
   trust: TrustStore;
   accruals: AccrualStore;
   checkpoints: CheckpointStore;
@@ -753,6 +754,7 @@ export interface Unit {
   entitlements: EntitlementStore;
   subscriptions: SubscriptionStore;
   promos: PromoStore;
+  holds: HoldStore;
   trust: TrustStore;
   accruals: AccrualStore;
   /** Cached so the funds screen and handler share one read. Unset outside the pipeline. */
@@ -1297,6 +1299,38 @@ export interface PromoStore {
    * row is a no-op, so re-running the sweep is harmless.
    */
   markReversed(id: string, options?: CallOptions): Promise<void>;
+}
+
+/**
+ * Tracks each buyer hold, so `capture` and `release` can find it by key, a user can list their
+ * open holds, and the expiry sweep can find the due ones.
+ */
+export interface HoldStore {
+  /** Idempotent on `hold.key`: a second open leaves the first row. Called inside the hold's transaction. */
+  open(hold: Hold, options?: CallOptions): Promise<void>;
+
+  load(key: string, options?: CallOptions): Promise<Hold | null>;
+
+  /** The user's `OPEN` holds, oldest `expiresAt` first. */
+  listOpen(userId: string, options?: CallOptions): AsyncIterable<Hold>;
+
+  /** Up to `limit` `OPEN` holds with `expiresAt <= now`, oldest `expiresAt` first. */
+  claimDue(
+    now: number,
+    limit: number,
+    options?: CallOptions,
+  ): Promise<ReadonlyArray<Hold>>;
+
+  /**
+   * Moves an `OPEN` hold to its closed state and records the posting that closed it. Returns
+   * false, writing nothing, when the hold is missing or already closed.
+   */
+  close(
+    key: string,
+    state: Exclude<HoldState, 'OPEN'>,
+    closedTxnId: string,
+    options?: CallOptions,
+  ): Promise<boolean>;
 }
 
 /**
@@ -1845,6 +1879,42 @@ export interface PromoGrant {
 
   /** Set true once the unspent remainder is reversed. `claimDue` skips it thereafter. */
   reversed: boolean;
+}
+
+/**
+ * The states a buyer hold moves through. A hold opens `OPEN` and closes once, as `CAPTURED`,
+ * `RELEASED` or `EXPIRED`.
+ */
+export const HOLD_STATES = ['OPEN', 'CAPTURED', 'RELEASED', 'EXPIRED'] as const;
+/** One of a hold's states, the union {@link HOLD_STATES} enumerates. */
+export type HoldState = (typeof HOLD_STATES)[number];
+
+/** One buyer hold: credit set aside until a capture, a release, or the expiry sweep closes it. */
+export interface Hold {
+  /** The `hold` operation's idempotency key, which `capture` and `release` name it by. */
+  key: string;
+
+  userId: string;
+
+  /** Everything set aside, in CREDIT: `promo` plus the part taken from `spendable`. */
+  amount: Amount;
+
+  /** The part taken from the promo balance; it returns there. */
+  promo: Amount;
+
+  /** When the hold becomes due for the expiry sweep, in epoch milliseconds. */
+  expiresAt: number;
+
+  /**
+   * The posting that opened the hold. Its hashed metadata seals the key, owner, amounts and
+   * expiry, and every close re-proves this unhashed row against it.
+   */
+  txnId: string;
+
+  state: HoldState;
+
+  /** The posting that returned the hold, once it closed; null while `OPEN`. */
+  closedTxnId: string | null;
 }
 
 /** A subject's recent spending, accumulated over one time window for the risk gate to check. */

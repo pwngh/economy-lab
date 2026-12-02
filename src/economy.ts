@@ -51,6 +51,7 @@ import {
 } from '#src/integrity.ts';
 import { pendingOutbox } from '#src/outbox.ts';
 import { PRE_CLAIMS, REGISTRY } from '#src/operations/registry.ts';
+import { assertSameRequest } from '#src/operations/holds.ts';
 import { planSpend } from '#src/operations/spend.ts';
 import {
   attemptMinor,
@@ -809,6 +810,8 @@ function operationAmount(operation: Operation): Amount | null {
     case 'grantPromo':
     case 'clawback':
     case 'adjust':
+    case 'hold':
+    case 'capture':
       return operation.amount;
     case 'spend':
     case 'subscribe':
@@ -878,6 +881,7 @@ async function runClaimed(step: Step): Promise<Outcome> {
   const { unit, operation, options } = step;
   const claim = await unit.idempotency.claim(operation.idempotencyKey, options);
   if (!claim.claimed) {
+    assertSameRequest(operation, claim.transaction);
     return { status: 'duplicate', transaction: claim.transaction };
   }
 
@@ -957,6 +961,9 @@ function debitedUserAccounts(operation: Operation): AccountRef[] {
   if (operation.kind === 'requestPayout') {
     return [earned(operation.userId)];
   }
+  if (operation.kind === 'hold') {
+    return [promo(operation.userId), spendable(operation.userId)];
+  }
   return [];
 }
 
@@ -977,26 +984,24 @@ async function screenFunds(step: Step): Promise<Outcome | null> {
   return null;
 }
 
-// Only `spend` can run a user short: promo draws first and only to zero, so spendable is the one
-// account to check. The split comes from `planSpend`, shared with the spend handler, so this check
-// and the posting always agree.
+// Only `spend` and `hold` can run a user short: promo draws first and only to zero, so spendable
+// is the one account to check. The split comes from `planSpend`, shared with both handlers, so
+// this check and the posting always agree.
 async function fundsNeeded(
   unit: Unit,
   operation: Operation,
   options?: CallOptions,
 ): Promise<ReadonlyArray<{ account: AccountRef; amount: Amount }>> {
-  if (operation.kind !== 'spend') {
+  if (operation.kind !== 'spend' && operation.kind !== 'hold') {
     return [];
   }
-  const promoBalance = await readCachedBalance(
-    unit,
-    promo(operation.buyerId),
-    options,
-  );
-  const plan = planSpend(operation.price, promoBalance);
-  return [
-    { account: spendable(operation.buyerId), amount: plan.spendablePart },
-  ];
+  const [userId, amount] =
+    operation.kind === 'spend'
+      ? [operation.buyerId, operation.price]
+      : [operation.userId, operation.amount];
+  const promoBalance = await readCachedBalance(unit, promo(userId), options);
+  const plan = planSpend(amount, promoBalance);
+  return [{ account: spendable(userId), amount: plan.spendablePart }];
 }
 
 // Reads a balance once per operation via `unit.balances`. A unit built outside the pipeline
@@ -1463,6 +1468,9 @@ const RESTRICTED_TO_PRIVILEGED = new Set<Operation['kind']>([
   'clawback',
   'reversePayout',
   'settlePayout',
+  // Only the app that ran the metered call may charge or free its hold.
+  'capture',
+  'release',
 ]);
 
 // --- Event descriptors --------------------------------------------------------------
@@ -1502,6 +1510,12 @@ const EVENTS: Partial<
     audience: 'client',
     subject: userSubject,
     data: spendData,
+  },
+  capture: {
+    type: 'economy.sale.completed',
+    audience: 'client',
+    subject: (operation) => opOf<'capture'>(operation).userId,
+    data: txnData,
   },
   refund: {
     type: 'economy.sale.refunded',

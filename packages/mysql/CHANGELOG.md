@@ -11,3 +11,4 @@ Notable changes to `@pwngh/economy-mysql`, newest first. Dates are npm publish d
 - `createMysqlPool`, `applyMysqlSchema`, and `readSchemaVersion` are the pool and migration verbs.
 - `@pwngh/economy-mysql/mariadb` carries `createMariadbPool`, the pipelining wire behind the same seam.
 - `db/mysql-schema.sql` ships in the tarball. The engine reads it from there.
+- The store carries `holds`, the buyer-hold table, under schema stamp `21`.

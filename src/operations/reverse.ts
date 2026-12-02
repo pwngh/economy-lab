@@ -95,6 +95,7 @@ const TRACKED_ROW: Record<string, string> = {
   sagaId: 'reversePayout',
   orderId: 'refund',
   subscriptionId: 'cancelSubscription',
+  holdKey: 'release',
 };
 
 // A leg-for-leg inverse moves money and nothing else. Where a row outside the ledger tracks that

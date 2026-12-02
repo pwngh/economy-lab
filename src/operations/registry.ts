@@ -25,6 +25,7 @@ import { adjust } from '#src/operations/adjust.ts';
 import { reverse } from '#src/operations/reverse.ts';
 import { reversePayout } from '#src/operations/reversePayout.ts';
 import { settlePayout } from '#src/operations/settlePayout.ts';
+import { capture, hold, release } from '#src/operations/holds.ts';
 
 import type { Handler, Operation, Outcome } from '#src/contract.ts';
 import type { Unit } from '#src/ports.ts';
@@ -73,4 +74,7 @@ export const REGISTRY = {
   reverse,
   reversePayout,
   settlePayout,
+  hold,
+  capture,
+  release,
 } satisfies Record<Operation['kind'], Handler>;

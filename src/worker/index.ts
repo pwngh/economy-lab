@@ -27,6 +27,7 @@ import {
 } from '#src/worker/treasury.ts';
 import { reverifyCheckpoint, sealCheckpoint } from '#src/worker/checkpoint.ts';
 import { sweepExpiredPromos } from '#src/worker/promos.ts';
+import { sweepExpiredHolds } from '#src/worker/holds.ts';
 import { sweepOrphanSessions } from '#src/worker/orphans.ts';
 import { archiveSealedPrefix } from '#src/worker/archive.ts';
 import { sweepRetention } from '#src/worker/retention.ts';
@@ -66,6 +67,7 @@ import type {
   CheckpointVerifySummary,
 } from '#src/worker/checkpoint.ts';
 import type { PromoExpirySummary } from '#src/worker/promos.ts';
+import type { HoldExpirySummary } from '#src/worker/holds.ts';
 import type { RelaySummary } from '#src/worker/relay.ts';
 import type { InboxSummary } from '#src/worker/inbox.ts';
 import type { AccrualDrainSummary } from '#src/worker/accrual.ts';
@@ -80,7 +82,8 @@ import type { ReconcileFeed, ReconcileSummary } from '#src/worker/reconcile.ts';
  * `checkpointVerify` runs before `checkpoint` so it re-checks the old sealed snapshot before a fresh
  * one overwrites it. A just-taken snapshot always passes. `drainInbox` sits next to its outbound
  * mirror `relay` and is never gated on the pause, so settlements keep flowing during a maintenance
- * window.
+ * window. `holds` runs before `promos`, so promo credit an expired hold returns meets the same
+ * pass's promo expiry.
  */
 export const SWEEP_NAMES = [
   'payouts',
@@ -93,6 +96,7 @@ export const SWEEP_NAMES = [
   'relay',
   'drainInbox',
   'reconcile',
+  'holds',
   'promos',
   'accrualDrain',
   'reproof',
@@ -240,6 +244,7 @@ export type SweepBatch = {
   relay: SweepResult<RelaySummary>;
   drainInbox: SweepResult<InboxSummary>;
   reconcile: SweepResult<ReconcileSummary>;
+  holds: SweepResult<HoldExpirySummary>;
   promos: SweepResult<PromoExpirySummary>;
   accrualDrain: SweepResult<AccrualDrainSummary>;
   reproof: SweepResult<ReproofSummary>;
@@ -347,6 +352,7 @@ const IDLE_SUMMARIES: { [K in SweepName]: SummaryOf<K> } = {
   relay: { relayed: [], failed: [], deadLettered: [] },
   drainInbox: { applied: [], failed: [], deadLettered: [] },
   reconcile: { reconciled: [], drifted: [], failed: [] },
+  holds: { expired: [], failed: [] },
   promos: {
     reversed: [],
     failed: [],
@@ -447,6 +453,9 @@ async function runSweepJobs(
           ),
     ),
     reconcile: await gate('reconcile', () => runReconcile(ctx, input, options)),
+    holds: await gate('holds', () =>
+      isolate(() => sweepExpiredHolds(store, ctx, { now, limit }, options)),
+    ),
     promos: await gate('promos', () =>
       isolate(() => sweepExpiredPromos(store, ctx, { now, limit }, options)),
     ),

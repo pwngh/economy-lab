@@ -15,18 +15,21 @@ import assert from 'node:assert/strict';
 // The root export map is pinned to an exact list. What stays is the pair an application file
 // actually calls; everything else answers at ./module, ./ops, or a sibling.
 const EXPECTED = ['createApp', 'withDev'].sort();
-// The ops vocabulary: the fourteen constructors and the outcome reads — ./ops, exactly. The
+// The ops vocabulary: the seventeen constructors and the outcome reads — ./ops, exactly. The
 // actor constructors left for economy-auth; credits and usd left for economy-money.
 const OPS_EXPECTED = [
   'EconomyError',
   'adjust',
   'cancelSubscription',
+  'capture',
   'clawback',
   'grantEntitlement',
   'grantPromo',
+  'hold',
   'idempotencyKey',
   'isRejection',
   'refund',
+  'release',
   'requestPayout',
   'requireSuccess',
   'reverse',
@@ -135,15 +138,18 @@ test('seam-count tripwire: KNOWN_EXPORTS pinned exactly', async () => {
 
 // The money-loop map: total over the operation roster (the Record type refuses a missing
 // or extra kind at compile time), every value drawn from the four watchable reads.
-test('OUTCOME_READS pins the fourteen kinds to the four reads', async () => {
+test('OUTCOME_READS pins the seventeen kinds to the four reads', async () => {
   const { OUTCOME_READS } = await import('../src/module.js');
   assert.deepEqual(Object.keys(OUTCOME_READS).sort(), [
     'adjust',
     'cancelSubscription',
+    'capture',
     'clawback',
     'grantEntitlement',
     'grantPromo',
+    'hold',
     'refund',
+    'release',
     'requestPayout',
     'reverse',
     'reversePayout',

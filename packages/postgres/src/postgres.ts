@@ -85,6 +85,7 @@ import {
   rowToOutbox,
   rowToInbox,
   rowToPromoGrant,
+  rowToHold,
   sortByAccountId,
   withTransientRetry,
   retryTelemetry,
@@ -143,6 +144,7 @@ import type {
   OutboxStore,
   Posting,
   PromoStore,
+  HoldStore,
   Range,
   ReplayStore,
   SaleStore,
@@ -791,6 +793,10 @@ async function* timelineOf(
   }
 }
 
+// A returned buyer hold is not a lot: it gives back the lots its hold took, in their place, so a
+// newer deposit keeps its own maturity. The memory store skips the same postings.
+const NOT_HOLD_RETURN = `coalesce(p.meta->>'kind', '') <> 'releaseHold'`;
+
 // One page of an account's lots. The first page honors the caller's lot offset. Later pages
 // continue from the keyset (last l.id) instead, never re-scanning rows via OFFSET.
 async function lotPage(
@@ -811,7 +817,7 @@ async function lotPage(
           `select l.id as leg_id, l.posting_id, l.amount, l.currency, p.posted_at, p.meta
              from legs l
              join postings p on p.id = l.posting_id
-            where l.account_id = $1 and l.amount ${lotSign} 0
+            where l.account_id = $1 and l.amount ${lotSign} 0 and ${NOT_HOLD_RETURN}
             order by l.id ${page.direction}
             limit $2 offset $3`,
           [account, page.pageSize, page.offset],
@@ -820,7 +826,8 @@ async function lotPage(
           `select l.id as leg_id, l.posting_id, l.amount, l.currency, p.posted_at, p.meta
              from legs l
              join postings p on p.id = l.posting_id
-            where l.account_id = $1 and l.amount ${lotSign} 0 and l.id ${after} $3
+            where l.account_id = $1 and l.amount ${lotSign} 0 and ${NOT_HOLD_RETURN}
+              and l.id ${after} $3
             order by l.id ${page.direction}
             limit $2`,
           [account, page.pageSize, page.cursor],
@@ -1811,6 +1818,61 @@ function createPromoStore(q: Queryable): PromoStore {
   };
 }
 
+// --- Hold store -------------------------------------------------------------------
+
+// Buyer holds. `close` is guarded on state = 'OPEN', so a hold closes once whatever the caller.
+function createHoldStore(q: Queryable): HoldStore {
+  return {
+    open: async (hold) => {
+      await q.query(
+        `insert into holds
+           (key, user_id, amount, promo, expires_at, txn_id, state, closed_txn_id)
+           values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (key) do nothing`,
+        [
+          hold.key,
+          hold.userId,
+          hold.amount.minor.toString(),
+          hold.promo.minor.toString(),
+          hold.expiresAt,
+          hold.txnId,
+          hold.state,
+          hold.closedTxnId,
+        ],
+      );
+    },
+    load: async (key) => {
+      const result = await q.query(`select * from holds where key = $1`, [key]);
+      return result.rows[0] === undefined ? null : rowToHold(result.rows[0]);
+    },
+    listOpen: async function* (userId) {
+      const result = await q.query(
+        `select * from holds where user_id = $1 and state = 'OPEN'
+           order by expires_at, key collate "C"`,
+        [userId],
+      );
+      for (const row of result.rows) {
+        yield rowToHold(row);
+      }
+    },
+    claimDue: async (now, limit) => {
+      const result = await q.query(
+        `select * from holds where state = 'OPEN' and expires_at <= $1
+           order by expires_at, key collate "C" limit $2`,
+        [now, limit],
+      );
+      return result.rows.map(rowToHold);
+    },
+    close: async (key, state, closedTxnId) => {
+      const result = await q.query(
+        `update holds set state = $2, closed_txn_id = $3
+           where key = $1 and state = 'OPEN'`,
+        [key, state, closedTxnId],
+      );
+      return (result.rowCount ?? 0) > 0;
+    },
+  };
+}
+
 // --- Accrual store ----------------------------------------------------------------
 
 // Parked seller shares under the accrual split. The claim reads take `for update` row locks with
@@ -2368,6 +2430,7 @@ function buildUnit(env: LedgerEnv, velocityWindowMs: number): Unit {
     entitlements: createEntitlementStore(q, clock),
     subscriptions: createSubscriptionStore(q),
     promos: createPromoStore(q),
+    holds: createHoldStore(q),
     trust: createUnitTrustStore(q, clock, velocityWindowMs),
     accruals: createAccrualStore(q, clock),
   };
@@ -2592,6 +2655,7 @@ export async function postgresStore(
     entitlements: createEntitlementStore(pool, clock),
     subscriptions: createSubscriptionStore(pool),
     promos: createPromoStore(pool),
+    holds: createHoldStore(pool),
     trust: createTrustStore(pool, clock, velocityWindowMs),
     accruals: createAccrualStore(pool, clock),
     checkpoints: createCheckpointStore(pool),

@@ -35,6 +35,9 @@ const CONTRACT = [
   ...[
     'top-up',
     'spend',
+    'hold',
+    'capture',
+    'release',
     'refund',
     'clawback',
     'request-payout',
@@ -69,9 +72,9 @@ describe('slug contract', () => {
     expect(missing).toEqual([]);
   });
 
-  it('has 43 leaf pages, all under the economy/ section root', () => {
-    expect(CONTRACT).toHaveLength(43);
-    expect(docs.length).toBeGreaterThanOrEqual(43);
+  it('has 46 leaf pages, all under the economy/ section root', () => {
+    expect(CONTRACT).toHaveLength(46);
+    expect(docs.length).toBeGreaterThanOrEqual(46);
     expect(docs.every((d) => d.slug.startsWith('economy/'))).toBe(true);
   });
 });

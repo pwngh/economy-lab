@@ -44,6 +44,7 @@ Here is what each sweep does:
 | `relay`            | Drain the [outbox](/economy/ports/messaging/) to the dispatcher.                     |
 | `drainInbox`       | Apply received provider events, deduping by event id.                                            |
 | `reconcile`        | Compare the provider's settled records against the ledger. With no feed configured, it reports an empty successful run. |
+| `holds`            | Return each expired buyer [hold](/economy/reference/operations/hold/) to the balances it came from. A hold a capture or release already closed is skipped. |
 | `promos`           | Claw back the unspent part of an expired promo grant, and burn pooled promo credit no live grant claims. |
 | `accrualDrain`     | Move parked seller shares to <ApiLink to="functions/economy-lab.earned" />, one posting per seller per run ([the accrual split](/economy/concepts/accrual-split/)). A no-op with `ACCRUAL_DRAIN` off. |
 | `reproof`          | Re-derive a page of stored chain links on a rolling cursor ([integrity](/economy/concepts/integrity/)). |
@@ -51,7 +52,7 @@ Here is what each sweep does:
 | `archive`          | Move the oldest sealed postings to the host's cold store ([archival](/economy/ops/archival/)).   |
 | `retention`        | Delete idempotency rows and settled-session journal rows past their horizons ([archival](/economy/ops/archival/)). |
 
-Two pairs are adjacent on purpose. `feeSweep` runs right after `treasury`. Treasury only measures the surplus, then `feeSweep` moves it. `checkpointVerify` runs before `checkpoint`. This order checks the old snapshot against the ledger before a fresh one overwrites it.
+`holds` runs right before `promos`, so promo credit an expired hold returns meets the same pass's promo expiry. Two pairs are adjacent on purpose. `feeSweep` runs right after `treasury`. Treasury only measures the surplus, then `feeSweep` moves it. `checkpointVerify` runs before `checkpoint`. This order checks the old snapshot against the ledger before a fresh one overwrites it.
 
 ## How a sweep is shaped
 

@@ -52,7 +52,15 @@ export type RejectionCode =
   | 'ECONOMY_PAUSED'
   // The economy checked a spend against the host's catalog port and the sku, price, or recipient
   // split disagreed. Only issued when `Ports.catalog` is configured.
-  | 'CATALOG_MISMATCH';
+  | 'CATALOG_MISMATCH'
+  // A capture or release named a hold this user does not have.
+  | 'UNKNOWN_HOLD'
+  // A capture or release named a hold that was already captured, released, or expired.
+  | 'HOLD_CAPTURED'
+  | 'HOLD_RELEASED'
+  | 'HOLD_EXPIRED'
+  // A capture asked for more than the hold set aside. The decline carries what is held.
+  | 'CAPTURE_EXCEEDS_HOLD';
 
 /** Every {@link RejectionCode}, enumerable for docs and exhaustiveness checks. */
 export const REJECTION_CODES = [
@@ -70,6 +78,11 @@ export const REJECTION_CODES = [
   'PAYEE_UNVERIFIED',
   'ECONOMY_PAUSED',
   'CATALOG_MISMATCH',
+  'UNKNOWN_HOLD',
+  'HOLD_CAPTURED',
+  'HOLD_RELEASED',
+  'HOLD_EXPIRED',
+  'CAPTURE_EXCEEDS_HOLD',
 ] as const satisfies readonly RejectionCode[];
 
 /**
@@ -99,6 +112,11 @@ export const REJECTION_SPEC: {
   PAYEE_UNVERIFIED: { fields: ['userId'] },
   ECONOMY_PAUSED: { fields: ['resumesAt'] },
   CATALOG_MISMATCH: { fields: ['sku', 'field'] },
+  UNKNOWN_HOLD: { fields: ['holdKey'] },
+  HOLD_CAPTURED: { fields: ['holdKey'] },
+  HOLD_RELEASED: { fields: ['holdKey'] },
+  HOLD_EXPIRED: { fields: ['holdKey'] },
+  CAPTURE_EXCEEDS_HOLD: { fields: ['holdKey', 'held'] },
 };
 
 /**

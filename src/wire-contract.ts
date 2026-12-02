@@ -99,6 +99,21 @@ export const OPERATION_FIELDS: {
     providerRef: 'string',
     providerAmount: 'amount?',
   },
+  hold: {
+    userId: 'string',
+    amount: 'amount',
+    expiresAt: 'int?',
+    ttlMs: 'int?',
+  },
+  capture: {
+    userId: 'string',
+    holdKey: 'string',
+    amount: 'amount',
+    sku: 'string',
+    recipients: 'recipients',
+    merchantFunded: 'boolean?',
+  },
+  release: { userId: 'string', holdKey: 'string' },
 };
 
 /**

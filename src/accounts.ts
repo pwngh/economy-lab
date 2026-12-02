@@ -26,7 +26,9 @@ export type AccountKind =
   | 'earned'
   | 'promo'
   | 'escrow'
-  | 'reserved';
+  | 'reserved'
+  | 'held'
+  | 'held_promo';
 
 /**
  * A branded account identifier string, so a plain string can't be used as an account. The only
@@ -96,6 +98,19 @@ export function balanceHoldParts(
   return match && match[1] !== 'platform'
     ? { userId: match[1]!, holdId: match[2]! }
     : null;
+}
+
+/**
+ * A buyer's held spendable credit: the part of open holds paid from `spendable`. It stays
+ * custodial, so the backing requirement follows the credit into the hold and back out.
+ */
+export function held(userId: string): AccountRef {
+  return `${userId}:held` as AccountRef;
+}
+
+/** A buyer's held promo credit: the part of open holds paid from `promo`. */
+export function heldPromo(userId: string): AccountRef {
+  return `${userId}:held_promo` as AccountRef;
 }
 
 /**
@@ -353,9 +368,11 @@ export function classify(
     return traits.class;
   }
   const kind = walletKindOf(ref);
-  // Escrow holds a user's spendable money mid-session, so it stays custodial: the backing
-  // requirement follows the money into escrow and back out.
-  return kind === 'spendable' || kind === 'escrow' ? 'custodial' : 'excluded';
+  // Escrow and holds keep a user's spendable money aside, so they stay custodial: the backing
+  // requirement follows the money in and back out.
+  return kind === 'spendable' || kind === 'escrow' || kind === 'held'
+    ? 'custodial'
+    : 'excluded';
 }
 
 /**
@@ -478,6 +495,38 @@ const LOCK_SETS: {
     SYSTEM.USD_CLEARING,
     SYSTEM.TRUST_CASH,
   ],
+  hold: (o) => [
+    promo(o.userId),
+    spendable(o.userId),
+    held(o.userId),
+    heldPromo(o.userId),
+  ],
+  // A capture returns the hold and charges it as a spend, so it locks the spend's set too. The
+  // operation names the user, so the set is known before the hold row is read.
+  capture: (o, s, accrual) => [
+    held(o.userId),
+    heldPromo(o.userId),
+    ...LOCK_SETS.spend(
+      {
+        kind: 'spend',
+        idempotencyKey: o.idempotencyKey,
+        actor: o.actor,
+        orderId: o.holdKey,
+        buyerId: o.userId,
+        sku: o.sku,
+        price: o.amount,
+        recipients: o.recipients,
+      },
+      s,
+      accrual,
+    ),
+  ],
+  release: (o) => [
+    promo(o.userId),
+    spendable(o.userId),
+    held(o.userId),
+    heldPromo(o.userId),
+  ],
 };
 
 /**
@@ -497,7 +546,9 @@ export function walletKindOf(ref: AccountRef): AccountKind | null {
     suffix === 'spendable' ||
     suffix === 'earned' ||
     suffix === 'promo' ||
-    suffix === 'escrow'
+    suffix === 'escrow' ||
+    suffix === 'held' ||
+    suffix === 'held_promo'
   ) {
     return suffix;
   }

@@ -29,6 +29,8 @@ import type {
   Meter,
   OutboxMessage,
   Posting,
+  Hold,
+  HoldState,
   PromoGrant,
   Saga,
   SagaState,
@@ -579,6 +581,19 @@ export function rowToPromoGrant(row: Record<string, unknown>): PromoGrant {
     expiresAt: Number(row.expires_at),
     // Boolean() reads both drivers' spellings: pg's bool and mysql's tinyint.
     reversed: Boolean(row.reversed),
+  };
+}
+
+export function rowToHold(row: Record<string, unknown>): Hold {
+  return {
+    key: row.key as string,
+    userId: row.user_id as string,
+    amount: toAmount('CREDIT', readMinor(row.amount)),
+    promo: toAmount('CREDIT', readMinor(row.promo)),
+    expiresAt: Number(row.expires_at),
+    txnId: row.txn_id as string,
+    state: row.state as HoldState,
+    closedTxnId: (row.closed_txn_id as string | null) ?? null,
   };
 }
 

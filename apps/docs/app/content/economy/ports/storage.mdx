@@ -7,7 +7,7 @@ sourceRefs:
   [
     'src/ports.ts#L570 · Store',
     'src/ports.ts#L354 · Ledger',
-    'src/adapters/memory.ts#L1900 · memoryStore',
+    'src/adapters/memory.ts#L1955 · memoryStore',
     'packages/postgres/src/postgres.ts · postgresStore',
   ]
 apiRefs: ['interfaces/ports.Store']
@@ -40,6 +40,7 @@ Everything else hangs off the `Store` as a purpose-built sub-store, one per conc
 | `subscriptions` | Recurring [subscriptions](/economy/concepts/subscriptions/) and when each is next due to bill.         |
 | `entitlements`  | Which users own which SKUs.                                                                            |
 | `promos`        | Each promo grant, so the worker can reverse the unspent remainder at expiry and find every holder whose pool outlived its grants. |
+| `holds`         | Each buyer [hold](/economy/reference/operations/hold/), so a capture or release finds it by key, a user lists their open ones, and the worker finds the expired ones. |
 | `trust`         | Each subject's recent spending, the input to the risk gate.                                            |
 | `accruals`      | The [accrual split](/economy/concepts/accrual-split/)'s parked seller shares, claimed by the drain sweep and by refunds. |
 | `checkpoints`   | Signed ledger snapshots, written only by the worker — plus the re-proof cursor, seal heads, and the archive boundary. |
@@ -109,7 +110,7 @@ const pool = await createMariadbPool(process.env.DATABASE_URL!);
 const store = await mysql({ pool });
 ```
 
-The SQL engines do something the in-memory one can't: they enforce the invariants a second time, in the database. Every `CHECK` constraint in the schema is also a rule in the TypeScript code, so a user account can't go negative and a posting's legs can't fail to sum to zero, even if a raw `INSERT` tried to write around the application. The conservation half is a deferred constraint trigger that re-sums a posting's legs at commit (see <SourceLink to="packages/postgres/db/postgresql-schema.sql#L603-L619 · legs_conserve" />):
+The SQL engines do something the in-memory one can't: they enforce the invariants a second time, in the database. Every `CHECK` constraint in the schema is also a rule in the TypeScript code, so a user account can't go negative and a posting's legs can't fail to sum to zero, even if a raw `INSERT` tried to write around the application. The conservation half is a deferred constraint trigger that re-sums a posting's legs at commit (see <SourceLink to="packages/postgres/db/postgresql-schema.sql#L624-L640 · legs_conserve" />):
 
 ```sql
 create or replace function check_conservation() returns trigger as $$

@@ -84,6 +84,20 @@ export async function spend(
   ctx: Ctx,
 ): Promise<Outcome> {
   assertKind(operation, 'spend');
+  return postSale(operation, unit, ctx, { kind: 'spend' });
+}
+
+/**
+ * Posts one sale exactly as `spend` does, with `head` leading the posting's meta. `capture` calls
+ * it with its own kind and hold key after returning the hold, so a captured charge is a sale that
+ * `refund` reverses like any other.
+ */
+export async function postSale(
+  operation: Extract<Operation, { kind: 'spend' }>,
+  unit: Unit,
+  ctx: Ctx,
+  head: Record<string, unknown>,
+): Promise<Outcome> {
   assertSpendShape(operation);
   const price = requirePositiveCredit(operation.price, 'spend.price');
   assertRecipientShares(
@@ -164,7 +178,7 @@ export async function spend(
   const transaction = await postEntry(unit.ledger, {
     txnId: ctx.ids.next('txn'),
     legs,
-    meta: spendMeta(operation, recipientId, parked),
+    meta: spendMeta(head, operation, recipientId, parked),
   });
   await unit.sales.put(
     saleOf(operation, plan, transaction, ctx.config.platformFeeBps),
@@ -190,12 +204,13 @@ export async function spend(
 // the immutable posting is only an audit trail. The share map, when the split parked seller
 // credits, is sealed into the chain hash so refund and the drain can prove rows against it.
 function spendMeta(
+  head: Record<string, unknown>,
   operation: Extract<Operation, { kind: 'spend' }>,
   recipientId: string,
   parked: ReturnType<typeof parkEarnedLegs> | null,
 ): Record<string, unknown> {
   const meta: Record<string, unknown> = {
-    kind: 'spend',
+    ...head,
     orderId: operation.orderId,
   };
   if (operation.ageRestricted) {

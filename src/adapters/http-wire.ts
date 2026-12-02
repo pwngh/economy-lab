@@ -26,6 +26,7 @@ import type {
   Lot,
   Movement,
   Posting,
+  Hold,
   PromoGrant,
   Saga,
   Sale,
@@ -132,6 +133,12 @@ export const encodeWire = {
     amount: encodeAmount(grant.amount),
   }),
 
+  hold: (hold: Hold): unknown => ({
+    ...hold,
+    amount: encodeAmount(hold.amount),
+    promo: encodeAmount(hold.promo),
+  }),
+
   attempt: (attempt: Attempt): unknown => ({
     ...attempt,
     amount: encodeAmount(attempt.amount),
@@ -226,6 +233,15 @@ export const decodeWire = {
   promoGrant: (wire: unknown): PromoGrant => {
     const row = wire as PromoGrant & { amount: string };
     return { ...row, amount: amountFrom(row.amount) };
+  },
+
+  hold: (wire: unknown): Hold => {
+    const row = wire as Hold & { amount: string; promo: string };
+    return {
+      ...row,
+      amount: amountFrom(row.amount),
+      promo: amountFrom(row.promo),
+    };
   },
 
   inboxMessage: (wire: unknown): InboxMessage => {
