@@ -2,7 +2,7 @@
 
 Notable changes to `@pwngh/economy-lab`, newest first. Dates are npm publish dates.
 
-## Unreleased (0.8.0)
+## 0.8.0 - 2026-12-02
 
 ### Added
 

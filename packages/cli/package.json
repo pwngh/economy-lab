@@ -36,7 +36,7 @@
   "dependencies": {
     "@pwngh/economy-core": "^0.1.0",
     "@pwngh/economy-auth": "^0.1.0",
-    "@pwngh/economy-lab": "^0.7.0"
+    "@pwngh/economy-lab": "^0.8.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

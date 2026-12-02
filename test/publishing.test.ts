@@ -445,9 +445,12 @@ test('the specifiers no published lab satisfies are exactly the ones the release
       (unresolvable.get(s.subpath) ?? new Set()).add(s.package),
     );
   }
+  // The packages want ^0.8.0, the release being cut, which no published lab satisfies yet. So
+  // none of them is held to the published exports, and AWAITING_A_LAB_RELEASE names what that
+  // release brings rather than what blocks it.
   assert.deepEqual(
     [...unresolvable].map(([sub, pkgs]) => [sub, [...pkgs].sort()]).sort(),
-    [...AWAITING_A_LAB_RELEASE].sort(),
+    [],
     `against published ${published.version}, captured ${published.capturedOn}`,
   );
   // Each blocked subpath must be one this tree actually carries, or the list is naming a

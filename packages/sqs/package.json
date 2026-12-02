@@ -34,7 +34,7 @@
     "prepublishOnly": "npm run build && npm test"
   },
   "dependencies": {
-    "@pwngh/economy-lab": "^0.7.0",
+    "@pwngh/economy-lab": "^0.8.0",
     "@aws-sdk/client-sqs": "^3.0.0"
   },
   "devDependencies": {

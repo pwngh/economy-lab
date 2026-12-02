@@ -31,7 +31,10 @@ import '#test/support/dist-guard.ts';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const NODE_MODULES = join(ROOT, 'node_modules');
 
-/** The blocks still being written. A dated heading closes the slice until the next undated one. */
+/**
+ * The blocks still being written. A dated heading closes the slice until the next undated one.
+ * While a release is cut there is no undated block, so the newest dated one is read instead.
+ */
 function undated(md: string): string {
   const lines: string[] = [];
   let open = true;
@@ -40,7 +43,9 @@ function undated(md: string): string {
     if (heading) open = !/\d{4}-\d{2}-\d{2}/.test(heading[1]!);
     if (open) lines.push(line);
   }
-  return lines.join('\n');
+  if (lines.some((line) => line.startsWith('## '))) return lines.join('\n');
+  const [preamble, newest] = md.split(/^(?=## )/m);
+  return `${preamble}${newest ?? ''}`;
 }
 
 const CHANGELOG = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8');

@@ -47,7 +47,7 @@
     "prepublishOnly": "npm run build && npm test"
   },
   "dependencies": {
-    "@pwngh/economy-lab": "^0.7.0",
+    "@pwngh/economy-lab": "^0.8.0",
     "@pwngh/economy-auth": "^0.1.0"
   },
   "devDependencies": {
