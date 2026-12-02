@@ -1,128 +1,258 @@
-# Economy Lab
+<div align="center">
 
-Economy Lab is a TypeScript double-entry ledger for credits, seller earnings, and payouts. Earnings wait before they become available for payout, and a hold sets aside funds from that available balance. Its balance-holds demo uses invented data to check the same rules on memory, PostgreSQL, MySQL, and the HTTP store adapter.
+<img src="apps/docs/public/favicon.svg" width="64" alt="economy-lab">
 
-A recorded feature run passed 52 tests with no skips across four adapters.
+# economy-lab
 
-## Run the demo and tests
+**A double-entry ledger for app credits.**
 
-You need Node 22.18 or newer, Docker, and a running Docker daemon. From a clean checkout, run:
+Top-ups, sales, refunds, subscriptions and seller payouts post as balanced transactions.<br>
+The same rules hold in memory, on PostgreSQL and on MySQL, under one test contract.
+
+[![ci](https://github.com/pwngh/economy-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/pwngh/economy-lab/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@pwngh/economy-lab)](https://www.npmjs.com/package/@pwngh/economy-lab)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.md)
+![node 22.18 or newer](https://img.shields.io/badge/node-22.18%2B-3c873a)
+
+[Quick start](#quick-start) · [Packages](#packages) · [How it works](#how-it-works) · [What it will not do](#what-it-will-not-do) · [Docs](#docs)
+
+</div>
+
+<p align="center">
+  <img src="assets/demo.svg" width="654" alt="A terminal: shop.mts prints the balances after a 50-credit sale and after a partial refund of 10, split as 6 credits and 4 promo; a refund past what the order has left is rejected, and the ledger is conserved. Then npm run demo:balances passes 52 of 52 tests on memory, PostgreSQL, MySQL and HTTP.">
+</p>
+<p align="center"><sub>Real output on a MacBook Pro (Apple M1 Max) with Node 22.23.0. The first run is <code>shop.mts</code> from the <a href="#quick-start">Quick start</a>. The second is <code>npm run demo:balances</code> from a clean clone at <code>b1957a4</code>, with the install, build and per-test lines cut.</sub></p>
+
+## What this is
+
+`@pwngh/economy-lab` is the ledger under a credits economy. Every movement is a posting whose debits and credits cancel, added to a hash chain for each account it touches. Every balance is the sum of an account's postings, and the postings win when a cached figure disagrees.
+
+The packages around it turn the ledger into an app:
+
+- **`@pwngh/economy`** is the one dependency an app needs. It carries the stores, the client, the hooks and the rest as import paths, plus the `economy` command.
+- **`create-economy`** writes a new app that depends on it.
+- **The rest** each do one job: a PostgreSQL or MySQL store, a typed client, React hooks, a test harness.
+
+## Does it actually work?
+
+It is pre-1.0. This is what stands behind 0.8.0, measured at `b1957a4` on a MacBook Pro (Apple M1 Max, macOS 27.2.1, Node 22.23.0):
+
+- `npm run check unit` with PostgreSQL 16, MySQL 8.4 and Redis 7 running: the root suite reported 2,238 tests. 2,219 passed and 19 were skipped, each naming what it lacks. One more suite, which needs the published `@pwngh/economy-edge`, did not register. The property suite passed 43 of 43.
+- `npm run test:packages` on the same databases: the packages' own 17 suites reported 888 tests. 886 passed and 2 were skipped.
+- `npm run check integration` on the same databases: the conformance step passed 108 of 108 tests across memory, PostgreSQL, MySQL and HTTP. The cross-store differential passed 20 of 20, and the randomized proof 7 of 7.
+- `npm run demo:balances` from a clean clone starts its own PostgreSQL and MySQL in Docker. It passed 52 of 52 tests across the four store adapters. They ran 128 generated programs, checked 2,496 steps against an independent model, and ran 48 payout races with exactly one winner each.
+- CI runs the same tiers against PostgreSQL 16, MySQL 8.4 and Redis 7 on every push to `main` and every pull request. All four CI jobs passed on `b1957a4`.
+- `npm pack --dry-run --workspaces --include-workspace-root --ignore-scripts` packs 19 packages, 986 kB in all. The ledger is 480 kB, and installing it adds 1 package.
+
+The limits are under [What it will not do](#what-it-will-not-do).
+
+## Why it is different
+
+- **Balanced or refused** - An unbalanced posting throws `LEDGER.UNBALANCED`
+- **Tamper-evident** - Per-account hash chains under signed Merkle checkpoints
+- **Enforced in the database** - PostgreSQL refuses an unbalanced or unchained write
+- **Retries run once** - A repeated key returns its recorded outcome until retention prunes it
+- **Declines are data** - `submit` answers a decline with a `rejected` outcome
+- **Partial refunds** - Split across the sale's tenders by largest remainder
+- **Merchant-funded promos** - Promo credit spent under `merchantFunded` pays no seller
+- **Balance holds** - Set earned credits aside until an event or a deadline
+- **One store contract** - Memory, PostgreSQL, MySQL and HTTP adapters pass one conformance suite
+
+## Quick start
+
+You need [Node.js](https://nodejs.org) 22.18 or newer.
+
+### The ledger on its own
 
 ```sh
-npm run demo:balances
+mkdir shop && cd shop
+npm init -y
+npm i @pwngh/economy-lab
 ```
 
-The command installs the locked dependencies, builds the packages, starts temporary PostgreSQL and MySQL databases, and runs the tests across all four adapters. It then removes the containers, database volumes, and private Docker network it created. A successful run exits with code 0 and prints:
-
-```text
-balance proof: passed with memory, PostgreSQL, MySQL, and HTTP
-```
-
-The runner mounts the checkout read-only inside its test container. It publishes no database ports, does not read `.env`, and does not use your existing databases. Network access is needed to download npm packages and any Docker images that are not already cached; no account, API key, or paid service is needed.
-
-If the demo stops before the tests, check that Docker is running and that the package and image downloads can complete. If a test fails, its printed scenario name points to the matching case in the test file.
-
-The [demo script](scripts/demo-balances.mjs) runs these [executable scenarios](test/conformance/balance-holds.test.ts), each with separate test data:
-
-1. Add 1,000 units of earnings and advance the supplied time. They are pending before the waiting period ends and available at its boundary.
-2. Hold 700 units, reject a payout of 301, and accept a payout of 300.
-3. Release 200 from a 700-unit hold after a matching event. Repeat the request without moving money again, then expire the remaining 500 at the deadline.
-4. Request two payouts that each need the full available balance. Exactly one succeeds. On each SQL store, a barrier makes both database transactions start before either can take the account lock.
-5. Run repeatable sequences of holds, partial releases, expirations, payouts, and retries. After every step, compare the balances with an independent model and with the ledger entries.
-
-## How the balances work
-
-| Balance   | Meaning                                                          |
-| --------- | ---------------------------------------------------------------- |
-| Pending   | Earnings that have not finished their configured waiting period. |
-| Available | Earnings that have finished that wait and are not held.          |
-| Reserved  | Earnings set aside in balance holds.                             |
-| Total     | The sum of pending, available, and reserved earnings.            |
-
-Your application supplies the waiting-period policy and the current time. The holds API checks the available earnings before it asks the store to record a hold. A hold moves available earnings into reserved. A release moves them back without starting another waiting period. The store records both movements as ledger entries, so the balances can be rebuilt from the record of what happened. The rule is `pending + available + reserved = total`.
-
-For example, a seller earns 1,000 minor units. Once they become available, a hold of 700 leaves 300 available for payout. A request for 301 is refused; a request for 300 succeeds. The remaining total is then 700, all reserved.
-
-An accepted payout leaves this total and enters Economy Lab's existing payout process. Its separate payout reserve is not included in the `reserved` balance above. Debt, payout minimums, and other payout rules can still block a request even when enough earnings are available.
-
-If a payout is reversed or the worker gives up on it, the returned credits go back to `earned` and wait again. The usual configuration uses the `default` period. A host that supplies a separate `unknown` period uses that instead, because the return has no funding-source tag. A hold release returns funds as available immediately.
-
-## Use the library
-
-Create the holds API with the same `store`, `config`, and `digest` as your Economy instance. The `store` keeps ledger entries, `config` supplies the waiting-period rules, and `digest` computes hashes for transaction IDs and entry verification.
-
-The account must already have enough available earnings; this example assumes at least 700. The timestamps are invented epoch milliseconds, passed explicitly so the example needs no real timer.
+Save this as `shop.mts`:
 
 ```ts
-import { createBalanceHolds, toAmount } from '@pwngh/economy-lab';
+import {
+  createEconomy,
+  memoryPorts,
+  systemActor,
+  credits,
+  encodeAmount,
+  topUp,
+  grantPromo,
+  spend,
+  refund,
+  spendable,
+  promo,
+  earned,
+} from '@pwngh/economy-lab';
 
-const holds = createBalanceHolds({ store, config, digest });
-
-await holds.place({
-  userId: 'usr_example',
-  holdId: 'delivery_1',
-  amount: toAmount('CREDIT', 700n),
-  releaseEvent: 'delivery_confirmed',
-  expiresAt: 1_000,
-  now: 100,
+// An in-memory ledger with a 10% platform fee.
+let economy = createEconomy(
+  memoryPorts({
+    signingKey: 'dev-signing-key',
+    config: { platformFeeBps: 1_000 },
+  }),
+);
+let actor = systemActor('shop');
+let balances = async () => ({
+  ada: encodeAmount(await economy.read.balance(spendable('usr_ada'))),
+  adaPromo: encodeAmount(await economy.read.balance(promo('usr_ada'))),
+  ben: encodeAmount(await economy.read.balance(earned('usr_ben'))),
 });
 
-await holds.release({
-  userId: 'usr_example',
-  holdId: 'delivery_1',
-  idempotencyKey: 'delivery_part_1',
-  amount: toAmount('CREDIT', 200n),
-  event: 'delivery_confirmed',
-  now: 200,
-});
+await economy.submit(
+  topUp({
+    idempotencyKey: 'top_ord_77',
+    actor,
+    userId: 'usr_ada',
+    amount: credits(80),
+    source: 'card',
+  }),
+);
+await economy.submit(
+  grantPromo({
+    idempotencyKey: 'promo_ada_1',
+    actor,
+    userId: 'usr_ada',
+    amount: credits(20),
+    expiresAt: Date.now() + 30 * 86_400_000,
+  }),
+);
 
-await holds.expire({ userId: 'usr_example', now: 1_000 });
-const balance = await holds.read({ userId: 'usr_example', now: 1_000 });
+// Ada pays 50: her 20 promo credits first, then 30 of her own.
+// merchantFunded: the promo part pays no seller, so Ben earns 30 less the fee.
+await economy.submit(
+  spend({
+    idempotencyKey: 'sale_ord_1',
+    actor,
+    orderId: 'ord_1',
+    buyerId: 'usr_ada',
+    sku: 'trail-shoes',
+    price: credits(50),
+    recipients: [{ sellerId: 'usr_ben', shareBps: 10_000 }],
+    merchantFunded: true,
+  }),
+);
+console.log(await balances()); // { ada: 'CREDIT:50.00', adaPromo: 'CREDIT:0.00', ben: 'CREDIT:27.00' }
+
+// Refund 10 of the 50.
+await economy.submit(
+  refund({
+    idempotencyKey: 'refund_ord_1_laces',
+    actor,
+    orderId: 'ord_1',
+    amount: credits(10),
+  }),
+);
+console.log(await balances()); // { ada: 'CREDIT:56.00', adaPromo: 'CREDIT:4.00', ben: 'CREDIT:21.60' }
+
+// 45 is more than the 40 the order has left.
+let over = await economy.submit(
+  refund({
+    idempotencyKey: 'refund_ord_1_rest',
+    actor,
+    orderId: 'ord_1',
+    amount: credits(45),
+  }),
+);
+console.log(over.status, over.status === 'rejected' && over.detail.reason); // rejected REFUND_EXCEEDS_ORDER
+
+console.log((await economy.read.health()).conserved); // true
 ```
-
-A hold needs an expiry time, a release event, or both. Either a matching event or a reached deadline allows a release. Supply `amount` for a partial release; omit it to release the remainder. `read()` reports balances without changing them. Your scheduler must call `expire()` to release due holds; the deadline alone moves no money.
-
-Use a new `holdId` for each new hold, even after an earlier hold is fully released. Retry the same opening with the same hold ID. Retry a release with the same `idempotencyKey`: that key identifies one release request for the user across all their holds. A later `now` is allowed on a retry; reusing an identity with different business inputs is refused.
-
-User and hold IDs preserve case: `Review` and `review` identify different holds. The shared tests check that case-distinct owners also keep separate balances.
-
-Successful `place` and `release` calls return a receipt with `committed` or `duplicate` status. `expire()` returns an array of release receipts. Invalid input, conflicting retries, insufficient funds, or broken history throw a typed `EconomyError`.
-
-Request payouts through `economy.submit(requestPayout(...))`. Holds and payouts use the same account lock, and payout requests retain their existing idempotency checks. Your application must authorize callers, verify events, supply a consistent clock and policy, and schedule expiry. Each hold expires in its own transaction, so an interrupted sweep can be retried to finish the remaining holds.
-
-## What the tests show
-
-`npm run demo:balances` is the complete feature check: it fails if database coverage is missing. Once dependencies and packages are built, `npm run test:balances` uses configured stores instead. That shorter command reports unavailable SQL stores as skips unless `BALANCE_HOLDS_REQUIRE_STORES=1`.
-
-Each adapter ran 32 generated programs and checked 624 steps: 128 programs and 2,496 steps overall. All 48 payout races had exactly one winner, including 24 pairs that overlapped inside PostgreSQL or MySQL transactions. In one local Docker run, the test phase took about 29 seconds, excluding installation and builds.
-
-These checks exercise a reproducible sample of operation sequences. They are evidence of correctness for those cases, not a throughput benchmark or a proof of every possible sequence.
-
-The broader repository check is `npm run check`. It also needs generated API documentation, app dependencies, and other local services. [The test guide](test/README.md) describes that setup and the repository's test conventions.
-
-## Other ledger workflows
-
-Economy Lab also supports wallets, marketplace sales, refunds, subscriptions, payout processing, and integrity checks. The existing worker runs 16 sweeps; it and the local service use [economy/app.ts](economy/app.ts).
 
 ```sh
-npm run dev          # start the existing local development service
-npm test             # root tests; unavailable backends report skips
-npm run prove        # randomized ledger invariant checks
-npm run fuzz         # compare storage implementations
+node shop.mts
 ```
 
-The [Economy API](https://economy-lab-docs.pages.dev/economy/reference/the-economy/), [ledger accounts](https://economy-lab-docs.pages.dev/economy/concepts/accounts-and-double-entry/), [worker](https://economy-lab-docs.pages.dev/economy/reference/background-worker/), and [package guide](https://economy-lab-docs.pages.dev/economy/ports/packages/) describe those workflows. The [documentation app](apps/docs) and [console](apps/console) have their own setup instructions. Balance holds add an in-process API; they add no endpoints or screens.
+The refund of 10 comes back as 6 credits and 4 promo, the sale's 30:20 split. Ben gives back a fifth of his 27. The second refund asks for more than the 40 the order has left, so it is declined, and the books still balance.
 
-## Limits and next steps
+### A new app
 
-- Holds apply to matured CREDIT earnings. This feature adds no currency conversion, fees, API server, or UI.
-- The host must keep complete hold history in active storage. The API rejects recorded archival when the store exposes archive state; the HTTP adapter cannot report that state. Missing opening entries cause an error. Releasing holds from archived history is not supported.
-- SQL schema version 20 makes MySQL identifiers case-sensitive; older schema versions are refused at startup. The demo creates fresh databases. Existing databases need a planned migration; the supplied schema scripts rebuild tables and must not be used to preserve existing data.
-- Balance reads scan earnings history, and finding holds scans account names. Read cost grows with that data; an indexed projection is not implemented.
-- The holds API reads the store directly. If your application caches wallet reads elsewhere, it must invalidate those caches after a hold change or wait for their configured expiry.
-- The host owns event delivery, authorization, clock accuracy, and scheduling. Tests use local databases and fakes; they do not execute a payment through an external provider.
-- The generated model does not cover administrative ledger edits, payout allocation before this version, or arbitrary changes to the waiting-period rules.
+```sh
+npm create economy@latest my-shop -- --template marketplace --yes
+cd my-shop
+npm install
+npm test
+npm run dev
+```
 
-With two more days, I would index hold discovery, check that index against the ledger, and measure read cost as history grows. Next I would design archival that keeps enough evidence to release active holds safely.
+`create-economy` writes one `economy.app.ts`, a test, a `Dockerfile` and a README. The project depends on `@pwngh/economy` alone. `npm run dev` serves it at `http://127.0.0.1:3000` on a memory store with dev tokens, and prints `curl` lines to try. The [create-economy README](packages/create-economy/README.md) lists the templates and flags.
 
-The one-page [invariants and enforcement note](BALANCE_HOLDS.md) explains the rules and their tests. [DECISIONS.md](DECISIONS.md) records the tradeoffs. The full [documentation](https://economy-lab-docs.pages.dev/economy/) covers the rest of the ledger. License: [MIT](LICENSE.md).
+### From a clone
+
+```sh
+git clone https://github.com/pwngh/economy-lab && cd economy-lab
+npm run demo:balances   # needs Docker; installs, builds and starts its own databases
+```
+
+The run removes its containers, volumes and network when it ends.
+
+The tiers CI runs need more. With PostgreSQL, MySQL and Redis named by `DATABASE_URL`, `MYSQL_TEST_URL` and `REDIS_URL`, run `npm run db:migrate`, then `npm run check unit` and `npm run check integration`. The migrate step drops and rebuilds the PostgreSQL schema, so point it at a scratch database.
+
+## Packages
+
+| Package                                              | What it is for                                         | When you need it                                            |
+| ---------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------- |
+| `@pwngh/economy-lab`                                 | The ledger: postings, balances, the worker, the proofs | The ledger without the app layer, or its internals          |
+| [`@pwngh/economy`](packages/economy)                 | Build a credits economy on a double-entry ledger       | Most apps start here: one install and the `economy` command |
+| [`create-economy`](packages/create-economy)          | Create a new Economy app                               | Once, to start a project                                    |
+| [`@pwngh/economy-core`](packages/core)               | Define an Economy app in one file                      | Every app: it reads `economy.app.ts`                        |
+| [`@pwngh/economy-cli`](packages/cli)                 | Run and inspect an Economy app                         | Running an app with `economy dev` or `economy serve`        |
+| [`@pwngh/economy-auth`](packages/auth)               | Decide who is allowed to move money                    | Bearer JWTs, API keys or dev tokens in front of the API     |
+| [`@pwngh/economy-money`](packages/money)             | Money, rates, and basis points as typed values         | Prices, fee splits and the `CREDIT:600.00` wire form        |
+| [`@pwngh/economy-receipt`](packages/receipt)         | Tamper-evident receipts for committed transactions     | A client keeps proof of a purchase                          |
+| [`@pwngh/economy-client`](packages/client)           | A typed client for a remote economy                    | Another service calls the HTTP API                          |
+| [`@pwngh/economy-events`](packages/events)           | Handle economy events with exact types                 | A consumer reads the events the outbox delivers             |
+| [`@pwngh/economy-webhook`](packages/webhook)         | Verify inbound provider callbacks                      | A payment provider posts to your webhooks                   |
+| [`@pwngh/economy-ui`](packages/ui)                   | React hooks for an economy storefront                  | A React storefront shows wallets, entitlements and payouts  |
+| [`@pwngh/economy-test`](packages/test)               | Run a real Economy app in tests                        | Deterministic tests of your own app                         |
+| [`@pwngh/economy-conformance`](packages/conformance) | Test your own store against the contract               | You write a store, cache, rate limiter or dispatcher        |
+| [`@pwngh/economy-postgres`](packages/postgres)       | Store an economy ledger in PostgreSQL                  | Production on PostgreSQL                                    |
+| [`@pwngh/economy-mysql`](packages/mysql)             | Store an economy ledger in MySQL or MariaDB            | Production on MySQL or MariaDB                              |
+| [`@pwngh/economy-redis`](packages/redis)             | Cache and rate limit an economy with Redis             | Several processes share a cache or a rate limit             |
+| [`@pwngh/economy-sqs`](packages/sqs)                 | Deliver economy events through Amazon SQS              | Events go to an SQS queue                                   |
+| [`@pwngh/economy-adapters`](packages/adapters)       | Mount an Economy app on your web framework             | The app runs inside Express or Fastify                      |
+
+Every package from `@pwngh/economy-core` down is available through one or more import paths on `@pwngh/economy`: `@pwngh/economy/postgres` is `@pwngh/economy-postgres`. The [umbrella README](packages/economy/README.md) lists every import path.
+
+## How it works
+
+1. **An operation.** A caller builds one with a constructor such as `topUp`, `spend` or `refund`, and passes it to `economy.submit`. Each carries an actor and an idempotency key.
+2. **One transaction.** `submit` claims the key and checks the actor and the funds. An accepted operation adds one balanced posting, and its outbox event and recorded outcome commit with it.
+3. **The chain.** Each posting extends the hash chain of every account it touches. Editing a stored posting breaks that account's chain, and the proof names the link.
+4. **Balances.** Each account keeps a running balance. `read.health()` adds it up again from the ledger lines and names any account that drifted.
+5. **The worker.** A running worker repeats 16 sweeps on a timer, among them payouts, subscriptions, the outbox relay, signed checkpoints and re-proofs of old history.
+6. **The proof.** `proveEconomy` recomputes every chain and checks conservation, backing and overdrafts.
+
+An app built on `@pwngh/economy` is one `economy.app.ts` file of named exports. `createApp` reads it and returns the economy, a Fetch handler and, unless it is turned off, a worker that `app.listen()` starts.
+
+## What it will not do
+
+- **Move real money.** Payouts leave through a `Processor` port you supply. The built-in dev processor approves every payout.
+- **Know who your users are.** A `userId` is an opaque string. KYC, AML, sanctions screening and payout rails belong to a regulated provider.
+- **Deliver events for you.** Events wait in an outbox until a dispatcher you configure sends them. The receiver is yours.
+- **Migrate a database.** Each schema file is applied once, to a fresh database. At boot a store refuses a database at another schema version.
+- **Spread the ledger across databases.** Every posting commits in one database of record.
+- **Use live exchange rates.** Credits convert to dollars at fixed rates you configure. `CREDIT` and `USD` are the only currencies.
+- **Refund an accrual-split sale in part.** A sale charged under the accrual split refunds only in full.
+- **Check callers in this repository's own server.** `economy/app.ts` sets `authenticate = false` and trusts the actor named in the request. A scaffolded app exports a resolver.
+- **Index balance holds.** Hold reads scan ledger history and account names. A hold needs its full history in active storage, and a missing opening entry is an error.
+
+## Docs
+
+|                                                          |                                                      |
+| -------------------------------------------------------- | ---------------------------------------------------- |
+| [Handbook](https://economy-lab-docs.pages.dev/economy/)  | Concepts, operations, ports and runbooks             |
+| [API reference](https://economy-lab-docs.pages.dev/api/) | Every export of `@pwngh/economy-lab`, by import path |
+| [Console](https://economy-lab-docs.pages.dev/console/)   | A demo admin UI over a running economy               |
+| [`packages/`](packages)                                  | A README for each package: install, usage and limits |
+| [BALANCE_HOLDS.md](BALANCE_HOLDS.md)                     | The balance-hold rules and the tests behind them     |
+| [DECISIONS.md](DECISIONS.md)                             | Why balance holds work the way they do               |
+| [test/README.md](test/README.md)                         | How the suites are written and laid out              |
+| [CHANGELOG.md](CHANGELOG.md)                             | What changed in each release                         |
+
+## License
+
+[MIT](LICENSE.md)
