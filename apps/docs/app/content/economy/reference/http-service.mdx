@@ -62,10 +62,11 @@ because an empty page would read as "none exist".
 
 | Route | Serves |
 | --- | --- |
-| `GET /v1/wallet` | The three balances plus `payableNow`; a wallet of zeros never 404s. |
+| `GET /v1/wallet` | The three balances plus `held` and `payableNow`; a wallet of zeros never 404s. |
 | `GET /v1/entitlements` | Non-revoked grants, expired included. |
 | `GET /v1/subscriptions` | Every subscription, all states; `?state=` filters. |
 | `GET /v1/payouts` | The payout board for one user; `?state=` filters. |
+| `GET /v1/holds` | One user's open holds, soonest expiry first, in one page. |
 | `GET /v1/rates` | The buy, par, and payout rates in force. |
 | `GET /v1/catalog` | The top-up bundles; skus stay host-owned and dynamic. |
 | `GET /v1/posting/{txnId}` | One posting — a user sees it only if one of its legs touched them; a foreign transaction reads as absent. |
@@ -178,7 +179,7 @@ The problem body carries `type`, `title` (the caller-safe message), `status`, an
 
 `ServerOptions.authenticate` is a required posture, not a default. <ApiLink to="functions/server.createServer" /> refuses to construct without it. Passing `authenticate: false` declares that the server trusts the `actor` object in the body. That trust is only safe when the handler runs in-process and every caller is your own code. The moment the handler sits on a network socket, the actor must come from a credential, not from the caller's say-so. Otherwise any client can claim to be an operator.
 
-For that, you supply a function from the raw `Request` to a [`Principal`](/economy/concepts/actors-and-authorization/), typically by checking a bearer token or session cookie. <SourceLink to="src/server.ts#L886">submitRoute</SourceLink> runs the function before it reads the body:
+For that, you supply a function from the raw `Request` to a [`Principal`](/economy/concepts/actors-and-authorization/), typically by checking a bearer token or session cookie. <SourceLink to="src/server.ts#L894">submitRoute</SourceLink> runs the function before it reads the body:
 
 ```ts
 const handler = createServer({
@@ -206,7 +207,7 @@ The server reads every body it accepts — `/submit` and `/webhooks/:provider` a
 - **A byte ceiling** (`maxBodyBytes`, default 64 KiB). The server refuses a declared `content-length` past it before any byte is read. It catches a lying or absent declaration while the chunks arrive. Past the ceiling the reply is a `413` problem. Every legitimate operation fits in a small fraction of the default.
 - **A read deadline** (`readTimeoutMs`, default 10 seconds). A body that trickles past the deadline is answered with a `408` problem — a slow client cannot hold the handler open.
 
-The bounded read lives at <SourceLink to="src/server.ts#L1470">readBounded</SourceLink>. The Node bridge hands the socket through as the request body rather than buffering it first, so both bounds are enforced in the one place that owns them.
+The bounded read lives at <SourceLink to="src/server.ts#L1478">readBounded</SourceLink>. The Node bridge hands the socket through as the request body rather than buffering it first, so both bounds are enforced in the one place that owns them.
 
 Cross-origin resource sharing (CORS) is the browser mechanism that decides whether a page on another origin may call this service. It stays off unless you list origins:
 
@@ -219,7 +220,7 @@ const handler = createServer({
 });
 ```
 
-Origins match exactly. With the option absent, the server sets no CORS headers at all. With it present, an unlisted origin gets none either. The deny is the absence of a grant. A denied preflight is a bare `204` that leaks nothing about the allowlist (<SourceLink to="src/server.ts#L845">preflightResponse</SourceLink>).
+Origins match exactly. With the option absent, the server sets no CORS headers at all. With it present, an unlisted origin gets none either. The deny is the absence of a grant. A denied preflight is a bare `204` that leaks nothing about the allowlist (<SourceLink to="src/server.ts#L853">preflightResponse</SourceLink>).
 
 ## Rate limiting the submit path
 

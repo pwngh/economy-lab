@@ -31,7 +31,13 @@ import {
   testLogger,
   testSecrets,
 } from '#test/support/capabilities.ts';
-import { topUp, spend, requestPayout, idempotencyKey } from '#src/operation.ts';
+import {
+  topUp,
+  spend,
+  requestPayout,
+  hold,
+  idempotencyKey,
+} from '#src/operation.ts';
 import { credits } from '#src/money.ts';
 import { systemActor, userActor } from '#src/actor.ts';
 import type { Economy, Principal } from '#src/contract.ts';
@@ -137,6 +143,40 @@ describe('The /v1 Read Family', () => {
 
     const anon = await get(handler, '/v1/wallet');
     assert.equal(anon.status, 401);
+  });
+
+  test('holds: own open holds in one page, the wallet carrying the held total', async () => {
+    const { handler, economy } = await seededServer();
+    await economy.submit(
+      hold({
+        idempotencyKey: idempotencyKey('reads', 'hold'),
+        actor: systemActor('t'),
+        userId: 'usr_ada',
+        amount: credits(40),
+        ttlMs: 60_000,
+      }),
+    );
+    const mine = await get(handler, '/v1/holds', 'ada');
+    assert.equal(mine.status, 200);
+    const page = mine.body as {
+      items: { amount: string; state: string }[];
+      cursor: string | null;
+    };
+    assert.deepEqual(
+      page.items.map((item) => [item.amount, item.state]),
+      [['CREDIT:40.00', 'OPEN']],
+    );
+    assert.equal(page.cursor, null);
+    const wallet = (await get(handler, '/v1/wallet', 'ada')).body as {
+      spendable: string;
+      held: string;
+    };
+    assert.deepEqual(
+      [wallet.spendable, wallet.held],
+      ['CREDIT:360.00', 'CREDIT:40.00'],
+    );
+    const foreign = await get(handler, '/v1/holds?userId=usr_ada', 'ben');
+    assert.equal(foreign.status, 401, 'a user token reads only itself');
   });
 
   test('lists: envelope with an end-of-list null cursor, limit clamp, state filter', async () => {

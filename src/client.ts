@@ -153,6 +153,8 @@ export type EconomyClient = {
     userId?: string,
     opts?: { state?: Saga['state']; limit?: number; cursor?: string },
   ): Promise<WirePage<Record<string, unknown>>>;
+  /** Every open hold in one page; `cursor` is always null. */
+  holds(userId?: string): Promise<WirePage<Record<string, unknown>>>;
   rates(): Promise<Record<string, unknown>>;
   catalog(): Promise<{ bundles: WireAmount[]; skus: unknown[] }>;
   posting(txnId: string): Promise<Record<string, unknown> | null>;
@@ -282,6 +284,10 @@ export function createClient(options: ClientOptions): EconomyClient {
       ) as Promise<WirePage<Record<string, unknown>>>,
     payouts: (userId, opts) =>
       request('GET', `/v1/payouts${query(userId, { ...opts })}`) as Promise<
+        WirePage<Record<string, unknown>>
+      >,
+    holds: (userId) =>
+      request('GET', `/v1/holds${query(userId)}`) as Promise<
         WirePage<Record<string, unknown>>
       >,
     rates: () =>

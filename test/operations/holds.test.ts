@@ -544,3 +544,41 @@ describe('expiry', () => {
     await f.prove();
   });
 });
+
+describe('reads', () => {
+  test('the wallet reports held credit apart from spendable and promo', async () => {
+    const f = fresh();
+    await f.fund(1_000n);
+    await f.grant(300n);
+    expectCommitted(await f.hold('h1', 500n));
+    const wallet = await f.economy.read.wallet(f.userId);
+    assert.deepEqual(
+      [wallet.spendable.minor, wallet.promo.minor, wallet.held.minor],
+      [800n, 0n, 500n],
+    );
+    expectCommitted(await f.capture('c1', 'h1', 100n));
+    assert.equal((await f.economy.read.wallet(f.userId)).held.minor, 0n);
+  });
+
+  test('a user lists only their own open holds, soonest expiry first', async () => {
+    const store = seededStore();
+    const a = holdFixture(store);
+    const b = holdFixture(store);
+    await a.fund(1_000n);
+    await b.fund(1_000n);
+    expectCommitted(await a.hold('late', 100n, { ttlMs: 9_000 }));
+    expectCommitted(await a.hold('soon', 200n, { ttlMs: 1_000 }));
+    expectCommitted(await a.hold('gone', 300n, { ttlMs: 5_000 }));
+    expectCommitted(await b.hold('other', 400n));
+    expectCommitted(await a.release('r1', 'gone'));
+
+    const listed = [];
+    for await (const hold of a.economy.read.holds(a.userId)) {
+      listed.push([hold.key, hold.amount.minor, hold.state]);
+    }
+    assert.deepEqual(listed, [
+      [a.key('soon'), 200n, 'OPEN'],
+      [a.key('late'), 100n, 'OPEN'],
+    ]);
+  });
+});

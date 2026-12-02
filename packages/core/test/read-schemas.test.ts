@@ -33,6 +33,7 @@ const WALLET: Schema = {
   spendable: AMOUNT,
   earned: AMOUNT,
   promo: AMOUNT,
+  held: AMOUNT,
   payableNow: AMOUNT,
 };
 const SOURCE_LIST = (v: unknown) =>
@@ -69,6 +70,16 @@ const PAYOUT: Schema = {
   attempts: INT,
   dueAt: INT,
   updatedAt: INT,
+};
+const HOLD: Schema = {
+  key: STRING,
+  userId: STRING,
+  amount: AMOUNT,
+  promo: AMOUNT,
+  expiresAt: INT,
+  txnId: STRING,
+  state: STRING,
+  closedTxnId: NULLABLE_STRING,
 };
 const RATE: Schema = { rate: STRING, scale: INT, rateId: STRING };
 const POSTING_LEG: Schema = { account: STRING, amount: AMOUNT };
@@ -134,6 +145,7 @@ test('every /v1 read answers exactly its pinned schema', async () => {
     .system('cs')
     .submit({ kind: 'grantEntitlement', userId: 'usr_ben', sku: 'beta' });
   await ben.submit({ kind: 'requestPayout', amount: credits(20_000) });
+  await ben.submit({ kind: 'hold', amount: credits(100), ttlMs: 60_000 });
   const json = async (who: typeof ada, path: string) => {
     const res = await who.request(path);
     assert.equal(res.status, 200, `${path} answers 200`);
@@ -152,6 +164,9 @@ test('every /v1 read answers exactly its pinned schema', async () => {
   }
   for (const row of page(await json(ben, '/v1/payouts'), 'payouts')) {
     conforms(row, PAYOUT, 'payouts item');
+  }
+  for (const row of page(await json(ben, '/v1/holds'), 'holds')) {
+    conforms(row, HOLD, 'holds item');
   }
 
   const rates = (await json(ben, '/v1/rates')) as Record<string, unknown>;

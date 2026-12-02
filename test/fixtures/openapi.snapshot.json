@@ -319,6 +319,28 @@
         }
       }
     },
+    "/v1/holds": {
+      "get": {
+        "summary": "Open holds, soonest expiry first, in one page.",
+        "description": "Mounted unless the host sets `reads: false`; then 404.",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The subject. A user token reads only itself; system and operator tokens name any user."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/v1/rates": {
       "get": {
         "summary": "The buy, par, and payout rates in force.",

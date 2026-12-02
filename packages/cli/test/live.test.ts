@@ -173,6 +173,7 @@ const TABLE = [
   'GET /v1/entitlements',
   'GET /v1/subscriptions',
   'GET /v1/payouts',
+  'GET /v1/holds',
   'GET /v1/rates',
   'GET /v1/catalog',
   'GET /v1/posting/:txnId',

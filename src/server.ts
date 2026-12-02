@@ -506,6 +506,14 @@ async function userRead(
         (sub) => filter === null || sub.state === filter,
       );
     }
+    // Open holds are few per user, so the page is the whole list.
+    case 'holds': {
+      const items = [];
+      for await (const hold of economy.read.holds(who)) {
+        items.push(encodeAmounts(hold as unknown as Record<string, unknown>));
+      }
+      return jsonResponse(200, { items, cursor: null });
+    }
     case 'payouts': {
       const filter = readState(state, SAGA_STATES);
       if (filter instanceof Response) {
