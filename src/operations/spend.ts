@@ -205,6 +205,9 @@ function spendMeta(
     meta.isGift = true;
     meta.giftTo = recipientId;
   }
+  if (operation.merchantFunded === true) {
+    meta.merchantFunded = true;
+  }
   if (parked !== null) {
     meta.shares = sharesMeta(parked.shares);
   }
@@ -261,6 +264,7 @@ function buildSpendLegs(
 // isn't money the buyer paid. See
 // https://economy-lab-docs.pages.dev/economy/reference/operations/spend/ for the promo-funded
 // split. Shares round down, and the leftover is not debited from REVENUE, so the house keeps it.
+// A merchant-funded spend retires the promo credit and pays no seller for that part.
 function appendPromoLegs(
   legs: Leg[],
   operation: Extract<Operation, { kind: 'spend' }>,
@@ -271,6 +275,9 @@ function appendPromoLegs(
   }
   legs.push(debit(promo(operation.buyerId), plan.promoPart));
   legs.push(credit(SYSTEM.PROMO_FLOAT, plan.promoPart));
+  if (operation.merchantFunded === true) {
+    return;
+  }
 
   const distributed = distributeEarned(
     legs,

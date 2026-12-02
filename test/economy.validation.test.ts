@@ -256,7 +256,7 @@ describe('Submit Field Shape Guards', () => {
       declaredFields(kind).map((field) => `${kind}.${field}`),
     );
     assert.deepEqual(refused.sort(), [...declared].sort());
-    assert.equal(refused.length, 46, `refused ${refused.length} fields`);
+    assert.equal(refused.length, 47, `refused ${refused.length} fields`);
   });
 
   // A gate refusing everything would pass the roster above and reject every legitimate call, so
@@ -278,7 +278,7 @@ describe('Submit Field Shape Guards', () => {
         examined += 1;
       }
     }
-    assert.equal(examined, 46, `examined ${examined} declared fields`);
+    assert.equal(examined, 47, `examined ${examined} declared fields`);
   });
 
   test('an absent optional field passes and a present one is checked', () => {

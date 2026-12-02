@@ -22,7 +22,7 @@ Offline verification closes that gap by making the evidence portable. The econom
 
 ## The export file
 
-<SourceLink to="src/contract.ts#L734">read.export</SourceLink> streams the ledger as JSON Lines — one JSON object per line — with three line types in a fixed order:
+<SourceLink to="src/contract.ts#L739">read.export</SourceLink> streams the ledger as JSON Lines — one JSON object per line — with three line types in a fixed order:
 
 1. **A header** declaring the format, which lets the verifier refuse random files: `{"format":"economy-lab/ledger-export","v":1}`.
 2. **One line per chain link**, grouped by account in lineage order from genesis to tip. Each link carries the full posting — transaction id, legs, metadata, and both hashes — so the file alone is enough to re-derive every chain (<SourceLink to="src/economy.ts#L1664">exportLedger</SourceLink>).

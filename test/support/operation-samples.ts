@@ -58,6 +58,7 @@ export const SAMPLES: {
     ],
     ageRestricted: true,
     giftTo: 'usr_friend',
+    merchantFunded: true,
   },
   refund: {
     kind: 'refund',

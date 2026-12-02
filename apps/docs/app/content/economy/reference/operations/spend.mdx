@@ -94,6 +94,7 @@ The payload fields, beyond the `kind` tag, are:
 | `recipients`     | [`Recipient[]`](/economy/ports/pricing/)                    | (required) | Sellers and their shares in bps. At least one recipient; an empty list is refused.                                |
 | `ageRestricted`  | `boolean`                                                   | `false`    | Tags the posting for audit, so the host can prove which sales it marked age-restricted. Enforcement is the host's job — see [scope and non-goals](/economy/scope-and-non-goals/). |
 | `giftTo`         | `string`                                                    | `buyerId`  | Grants the `sku` to this user instead of the buyer. The buyer still pays.                                         |
+| `merchantFunded` | `boolean`                                                   | `false`    | The merchant funds the `promo`-funded part: sellers earn nothing on it. See [Merchant-funded redemptions](#merchant-funded-redemptions). |
 
 Each `Recipient` is `{ sellerId: string; shareBps: number }`. A `shareBps` must be `> 0` and `≤ 10_000`, and the shares must sum to exactly `10_000`.
 
@@ -131,6 +132,25 @@ The `promo`-funded part spends down the buyer's marketing grant and funds the se
   part is charged no fee, so a purchase paid entirely from `promo` earns the
   platform nothing.
 </Callout>
+
+### Merchant-funded redemptions
+
+With `merchantFunded: true`, the `promo`-funded part only retires the grant. It posts the first two rows above and pays no seller, so a loyalty reward redeemed with points creates no payable earnings. The `spendable`-funded part splits as usual.
+
+```ts
+await economy.submit(
+  spend({
+    idempotencyKey: 'redeem_ord_77',
+    actor: systemActor('loyalty'),
+    orderId: 'ord_77',
+    buyerId: 'usr_ada',
+    sku: 'free_coffee',
+    price: credits(30),
+    recipients: [{ sellerId: 'usr_cafe', shareBps: 10_000 }],
+    merchantFunded: true,
+  }),
+);
+```
 
 ### How the split is computed
 

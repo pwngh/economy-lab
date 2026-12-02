@@ -109,6 +109,7 @@ export const spend = (o: {
   recipients: Recipient[];
   ageRestricted?: boolean;
   giftTo?: string;
+  merchantFunded?: boolean;
   actor?: Principal;
   orderId?: string;
 }): Operation =>

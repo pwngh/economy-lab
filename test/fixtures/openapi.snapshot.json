@@ -745,6 +745,9 @@
           },
           "giftTo": {
             "type": "string"
+          },
+          "merchantFunded": {
+            "type": "boolean"
           }
         },
         "description": "With an authenticate function configured, the server stamps `actor` from the bearer and refuses a body that carries its own."

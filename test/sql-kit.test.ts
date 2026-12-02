@@ -174,7 +174,7 @@ describe('the inbox operation codec round-trips without a database', () => {
     }
     // An optional field left out of a sample is a field never round-tripped, so the total is
     // pinned rather than the per-kind lists alone.
-    assert.equal(examined, 46, `examined ${examined} declared fields`);
+    assert.equal(examined, 47, `examined ${examined} declared fields`);
   });
 
   for (const { driver, read } of READ_SHAPES) {
@@ -221,7 +221,7 @@ describe('the inbox operation codec round-trips without a database', () => {
   // Which fields decode is settled by the table rather than by the shape of the value, and the
   // classification is read off what the decoder DID: every declared field is stored as the same
   // amount-shaped text, and the ones that came back branded must be exactly the ones declared
-  // `amount`. A decoder that classified nothing hands back 46 strings and fails on the 8.
+  // `amount`. A decoder that classified nothing hands back 47 strings and fails on the 8.
   test('the field table classifies every declared field, and only its amounts decode', () => {
     const declared: string[] = [];
     const branded: string[] = [];
@@ -257,7 +257,7 @@ describe('the inbox operation codec round-trips without a database', () => {
         branded.push(`${kind}.${field}`);
       }
     }
-    assert.equal(classified, 46, `classified ${classified} declared fields`);
+    assert.equal(classified, 47, `classified ${classified} declared fields`);
     assert.deepEqual(branded, declared);
     assert.equal(
       declared.length,
