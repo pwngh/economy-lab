@@ -16,7 +16,7 @@ Create a new Economy app in a new directory. One command writes a project that d
 Nothing to install. `npm create` fetches it, runs it once, and is done:
 
 ```sh
-npm create @pwngh/economy@latest my-shop
+npm create economy@latest my-shop
 ```
 
 `npx create-economy my-shop` is the same command spelled the other way.
@@ -26,7 +26,7 @@ npm create @pwngh/economy@latest my-shop
 Run it with no arguments and it asks for a directory and a template:
 
 ```sh
-npm create @pwngh/economy@latest
+npm create economy@latest
 # directory (my-economy) my-shop
 # template [starter|marketplace] (starter) marketplace
 ```
@@ -34,7 +34,7 @@ npm create @pwngh/economy@latest
 Answer on the command line instead, and it asks nothing:
 
 ```sh
-npm create @pwngh/economy@latest my-shop -- --template marketplace --yes
+npm create economy@latest my-shop -- --template marketplace --yes
 ```
 
 Then the scaffolded project takes over:

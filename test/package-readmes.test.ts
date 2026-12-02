@@ -282,7 +282,7 @@ test('every door in the manifest is named in the umbrella README', () => {
 const NO_INSTALL_LINE = new Map([
   [
     'create-economy',
-    'a bin behind no door: `npm create @pwngh/economy` fetches and runs it',
+    'a bin behind no door: `npm create economy` fetches and runs it',
   ],
 ]);
 
