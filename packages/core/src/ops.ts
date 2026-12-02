@@ -26,6 +26,9 @@ export {
   reverse,
   reversePayout,
   settlePayout,
+  hold,
+  capture,
+  release,
   idempotencyKey,
 } from '@pwngh/economy-lab';
 export {

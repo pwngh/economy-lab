@@ -153,7 +153,7 @@ describe('the inbox operation codec round-trips without a database', () => {
     assert.deepEqual(Object.keys(SAMPLES).sort(), [...KINDS].sort());
     assert.equal(
       KINDS.length,
-      14,
+      17,
       `the contract declares ${KINDS.length} kinds`,
     );
   });
@@ -174,7 +174,7 @@ describe('the inbox operation codec round-trips without a database', () => {
     }
     // An optional field left out of a sample is a field never round-tripped, so the total is
     // pinned rather than the per-kind lists alone.
-    assert.equal(examined, 48, `examined ${examined} declared fields`);
+    assert.equal(examined, 60, `examined ${examined} declared fields`);
   });
 
   for (const { driver, read } of READ_SHAPES) {
@@ -196,7 +196,7 @@ describe('the inbox operation codec round-trips without a database', () => {
         (spec) => spec.startsWith('amount'),
       ),
     );
-    assert.equal(bearing.length, 9, `${bearing.length} kinds carry an amount`);
+    assert.equal(bearing.length, 11, `${bearing.length} kinds carry an amount`);
     for (const kind of bearing) {
       assert.throws(
         () => JSON.stringify(SAMPLES[kind]),
@@ -257,11 +257,11 @@ describe('the inbox operation codec round-trips without a database', () => {
         branded.push(`${kind}.${field}`);
       }
     }
-    assert.equal(classified, 48, `classified ${classified} declared fields`);
+    assert.equal(classified, 60, `classified ${classified} declared fields`);
     assert.deepEqual(branded, declared);
     assert.equal(
       declared.length,
-      9,
+      11,
       `the contract declares ${declared.length} amount fields`,
     );
   });

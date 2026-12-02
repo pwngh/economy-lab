@@ -6,7 +6,7 @@ order: 30
 status: stable
 sourceRefs:
   [
-    'src/accounts.ts#L114 · SYSTEM',
+    'src/accounts.ts#L129 · SYSTEM',
     'src/ledger.ts#L109 · postEntry',
   ]
 related:
@@ -32,7 +32,7 @@ The [solvency check](/economy/concepts/solvency/) adds a separate rule about bac
 
 ## The chart of accounts
 
-A user can have five account kinds. The <ApiLink to="functions/economy-lab.spendable">spendable(userId)</ApiLink>, <ApiLink to="functions/economy-lab.earned">earned(userId)</ApiLink>, and <ApiLink to="functions/economy-lab.promo">promo(userId)</ApiLink> helpers name the three main accounts. A [prefunded session](/economy/concepts/instance-economy/) adds an `escrow` account. Each [balance hold](/economy/concepts/credit-maturity/#balance-holds) has its own `reserved` account.
+A user can have seven account kinds. The <ApiLink to="functions/economy-lab.spendable">spendable(userId)</ApiLink>, <ApiLink to="functions/economy-lab.earned">earned(userId)</ApiLink>, and <ApiLink to="functions/economy-lab.promo">promo(userId)</ApiLink> helpers name the three main accounts. A [prefunded session](/economy/concepts/instance-economy/) adds an `escrow` account. Each [balance hold](/economy/concepts/credit-maturity/#balance-holds) has its own `reserved` account. A buyer's open [holds](/economy/reference/operations/hold/) share two accounts, <ApiLink to="functions/economy-lab.held">held(userId)</ApiLink> and <ApiLink to="functions/economy-lab.heldPromo">heldPromo(userId)</ApiLink>.
 
 | Account     | Currency | Holds                                                                          |
 | ----------- | -------- | ------------------------------------------------------------------------------ |
@@ -41,6 +41,8 @@ A user can have five account kinds. The <ApiLink to="functions/economy-lab.spend
 | `promo`     | `CREDIT` | A marketing grant that expires if unspent.                                     |
 | `escrow`    | `CREDIT` | Matured wallet credits set aside for a session. Unused credits return to `spendable`; trust backing still applies. |
 | `reserved` | `CREDIT` | Matured seller earnings in a balance hold. A release returns them to `earned`. |
+| `held`      | `CREDIT` | Matured spendable credit a buyer's open holds set aside. Trust backing still applies. |
+| `held_promo` | `CREDIT` | Promo credit a buyer's open holds set aside.                                  |
 
 A balance hold is a transfer from `earned` to an account such as `usr_s1:hold:delivery_1:reserved`. Its remaining amount is that account's ledger balance. Use the holds API to place and release it, so the opening conditions and retry checks are recorded together.
 
@@ -85,8 +87,8 @@ Both rules are visible on any committed transaction. The legs net to zero, and `
 <Callout type="note">
 A posting is also classified for solvency. `classify` sorts each account into one of four buckets:
 
-- `custodial`: users' `spendable` and per-session `escrow`. These are the only credits that count toward the trust backing total, and the backing follows the money into escrow and back out.
-- `excluded`: `earned`, `promo`, balance-hold `reserved` accounts, and `PAYOUT_RESERVE`. These do not increase the custodial backing total.
+- `custodial`: users' `spendable`, per-session `escrow`, and buyer-hold `held`. These are the only credits that count toward the trust backing total, and the backing follows the money into escrow and back out.
+- `excluded`: `earned`, `promo`, buyer-hold `held_promo`, balance-hold `reserved` accounts, and `PAYOUT_RESERVE`. These do not increase the custodial backing total.
 - `house-asset`: value the platform holds or is owed.
 - `house-liability`: value the platform owes out.
 

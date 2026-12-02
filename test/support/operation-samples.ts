@@ -162,6 +162,33 @@ export const SAMPLES: {
     providerRef: 'acct_77/ps_8821',
     providerAmount: toAmount('USD', 12_500n),
   },
+  hold: {
+    kind: 'hold',
+    idempotencyKey: SAMPLE_KEY,
+    actor: SAMPLE_ACTOR,
+    userId: 'usr_buyer',
+    amount: toAmount('CREDIT', 2_000n),
+    expiresAt: 1_767_225_600_000,
+    ttlMs: 600_000,
+  },
+  capture: {
+    kind: 'capture',
+    idempotencyKey: SAMPLE_KEY,
+    actor: SAMPLE_ACTOR,
+    userId: 'usr_buyer',
+    holdKey: 'idem_call:req_5f21',
+    amount: toAmount('CREDIT', 745n),
+    sku: 'agent_tutor',
+    recipients: [{ sellerId: 'usr_creator', shareBps: 10_000 }],
+    merchantFunded: true,
+  },
+  release: {
+    kind: 'release',
+    idempotencyKey: SAMPLE_KEY,
+    actor: SAMPLE_ACTOR,
+    userId: 'usr_buyer',
+    holdKey: 'idem_call:req_5f21',
+  },
 };
 
 /** The three fields that ride every variant, which the field tables exclude from their per-kind rows. */

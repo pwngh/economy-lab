@@ -5,9 +5,9 @@ order: 20
 status: stable
 sourceRefs:
   [
-    'src/contract.ts#L338 · Outcome',
+    'src/contract.ts#L384 · Outcome',
     'src/errors.ts#L27 · RejectionCode',
-    'src/errors.ts#L112 · ERROR_CODES',
+    'src/errors.ts#L130 · ERROR_CODES',
   ]
 related: ['economy/reference/the-economy', 'economy/reference/configuration']
 ---
@@ -114,10 +114,10 @@ map to the pages under [operations](/economy/reference/operations/).
 
 | Code                   | What it means                                                                                              | Raised by                                                                                |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `INSUFFICIENT_FUNDS`   | The account can't cover the amount the request needs.                                                      | <ApiLink to="variables/economy-lab.spend" />, <ApiLink to="variables/economy-lab.subscribe" />, <ApiLink to="variables/economy-lab.requestPayout" />                                                    |
-| `FUNDS_IMMATURE`       | The funds exist but are still in their holding period, so they aren't usable yet.                          | <ApiLink to="variables/economy-lab.spend" />, <ApiLink to="variables/economy-lab.subscribe" />, <ApiLink to="variables/economy-lab.requestPayout" /> (renewals defer on it)                             |
-| `RISK_DENIED`          | The [velocity / abuse check](/economy/concepts/spend-velocity/) declined this request.                     | <ApiLink to="variables/economy-lab.spend" />, <ApiLink to="variables/economy-lab.subscribe" />, <ApiLink to="variables/economy-lab.topUp" />, <ApiLink to="variables/economy-lab.grantPromo" />, <ApiLink to="variables/economy-lab.requestPayout" /> (every risk-screened write) |
-| `DUPLICATE_ORDER`      | A `spend` reused an `orderId` that already has a completed sale, but carried a different `idempotencyKey`. | <ApiLink to="variables/economy-lab.spend" />                                                                                  |
+| `INSUFFICIENT_FUNDS`   | The account can't cover the amount the request needs.                                                      | <ApiLink to="variables/economy-lab.spend" />, <ApiLink to="variables/economy-lab.subscribe" />, <ApiLink to="variables/economy-lab.requestPayout" />, <ApiLink to="variables/economy-lab.hold" />                                                    |
+| `FUNDS_IMMATURE`       | The funds exist but are still in their holding period, so they aren't usable yet.                          | <ApiLink to="variables/economy-lab.spend" />, <ApiLink to="variables/economy-lab.subscribe" />, <ApiLink to="variables/economy-lab.requestPayout" />, <ApiLink to="variables/economy-lab.hold" /> (renewals defer on it)                             |
+| `RISK_DENIED`          | The [velocity / abuse check](/economy/concepts/spend-velocity/) declined this request.                     | <ApiLink to="variables/economy-lab.spend" />, <ApiLink to="variables/economy-lab.subscribe" />, <ApiLink to="variables/economy-lab.topUp" />, <ApiLink to="variables/economy-lab.grantPromo" />, <ApiLink to="variables/economy-lab.requestPayout" />, <ApiLink to="variables/economy-lab.hold" /> (every risk-screened write) |
+| `DUPLICATE_ORDER`      | A `spend` reused an `orderId` that already has a completed sale, but carried a different `idempotencyKey`. | <ApiLink to="variables/economy-lab.spend" />, <ApiLink to="variables/economy-lab.capture" /> (its `orderId` is the hold key) |
 | `UNKNOWN_ORDER`        | No sale was found for the `orderId` the request refers to.                                                 | <ApiLink to="variables/economy-lab.refund" />                                                                                 |
 | `REFUND_EXCEEDS_ORDER` | A refund asked for more than the order has left to refund.                                                 | <ApiLink to="variables/economy-lab.refund" />                                                                                 |
 | `NOT_ENTITLED`         | The user doesn't own the item or feature the request needs.                                                | <ApiLink to="variables/economy-lab.revokeEntitlement" />                                                                      |
@@ -128,6 +128,11 @@ map to the pages under [operations](/economy/reference/operations/).
 | `PAYEE_UNVERIFIED`     | The configured payee directory hasn't cleared the seller's identity verification.                          | <ApiLink to="variables/economy-lab.requestPayout" />                                                                          |
 | `ECONOMY_PAUSED`       | A maintenance window is in effect, so an end user's discretionary write is declined.                       | Any paused user write                                                                    |
 | `CATALOG_MISMATCH`     | The spend disagrees with the host catalog's live offer; `detail.field` names the disagreeing fact (`sku`, `price`, or `recipients`). | <ApiLink to="variables/economy-lab.spend" /> with a [catalog port](/economy/ports/catalog/) in the ports bag |
+| `UNKNOWN_HOLD`         | No hold has the `holdKey`, or it belongs to another user.                                                   | <ApiLink to="variables/economy-lab.capture" />, <ApiLink to="variables/economy-lab.release" /> |
+| `HOLD_CAPTURED`        | The hold was already captured.                                                                              | <ApiLink to="variables/economy-lab.capture" />, <ApiLink to="variables/economy-lab.release" /> |
+| `HOLD_RELEASED`        | The hold was already released.                                                                              | <ApiLink to="variables/economy-lab.capture" />, <ApiLink to="variables/economy-lab.release" /> |
+| `HOLD_EXPIRED`         | The expiry sweep already returned the hold.                                                                 | <ApiLink to="variables/economy-lab.capture" />, <ApiLink to="variables/economy-lab.release" /> |
+| `CAPTURE_EXCEEDS_HOLD` | A capture asked for more than the hold set aside; `detail.held` is what the hold carries.                   | <ApiLink to="variables/economy-lab.capture" /> |
 
 A few of these reward a closer look.
 

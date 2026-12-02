@@ -72,6 +72,9 @@ export const OWN_SUBJECT: Partial<
   revokeEntitlement: 'userId',
   subscribe: 'userId',
   reversePayout: 'userId',
+  hold: 'userId',
+  capture: 'userId',
+  release: 'userId',
   spend: 'buyerId',
 };
 
@@ -104,6 +107,10 @@ export const OUTCOME_READS: Readonly<
   adjust: ['wallet'],
   // Reverse flips a posting's ledger legs and touches nothing else, so only wallet can move.
   reverse: ['wallet'],
+  hold: ['wallet'],
+  // A capture is a sale, so it grants the sku's entitlement as a spend does.
+  capture: ['wallet', 'entitlements'],
+  release: ['wallet'],
 };
 
 /** One kind's server-set fields: on the operation, absent from the lab's wire table. Derived, so

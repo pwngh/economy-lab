@@ -1,0 +1,102 @@
+---
+title: 'Hold'
+summary: 'Set a buyer’s credit aside before a metered call, so the call can never charge past the balance. A capture, a release, or the expiry sweep closes it.'
+order: 22
+status: stable
+sourceRefs:
+  [
+    'src/operations/holds.ts#L35 · hold',
+    "src/contract.ts#L270 · kind 'hold'",
+    'src/worker/holds.ts#L40 · sweepExpiredHolds',
+    'src/ports.ts#L1888 · HOLD_STATES',
+  ]
+apiRefs: ['variables/economy-lab.hold']
+related:
+  [
+    'economy/reference/operations/capture',
+    'economy/reference/operations/release',
+    'economy/reference/operations/spend',
+  ]
+---
+
+<ApiLink to="variables/economy-lab.hold" /> sets credit aside before a metered call. The app holds
+the worst case, runs the call, then [captures](/economy/reference/operations/capture/) the exact
+usage or [releases](/economy/reference/operations/release/) the hold. A hold that neither closes
+returns on its own once it expires.
+
+Here an app holds 20 credits for one model call, for ten minutes at most:
+
+```ts
+const outcome = await economy.submit(
+  hold({
+    idempotencyKey: 'call_req_5f21',
+    actor: systemActor('app-credits'),
+    userId: 'usr_buyer',
+    amount: credits(20),
+    ttlMs: 10 * 60_000,
+  }),
+);
+// → { status: "committed", transaction: { id: "txn_…", … } }
+```
+
+The hold's key is its own `idempotencyKey`. A capture or release names it as `holdKey`.
+
+## Parameters
+
+| Field            | Type                                                       | Default    | Description                                                                                              |
+| ---------------- | ---------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------- |
+| `idempotencyKey` | `string`                                                   | (required) | Names the hold. A retry with the same inputs returns the original transaction.                           |
+| `actor`          | [`Principal`](/economy/concepts/actors-and-authorization/) | (required) | Who is asking. A `user` may hold only their own credit.                                                  |
+| `userId`         | `string`                                                   | (required) | The buyer whose credit is set aside.                                                                     |
+| `amount`         | [`Amount`](/economy/concepts/money-model/)                 | (required) | The worst case, in `CREDIT`, strictly positive.                                                           |
+| `expiresAt`      | `number`                                                   | —          | Epoch milliseconds when the hold becomes due for the expiry sweep. Must be after now.                    |
+| `ttlMs`          | `number`                                                   | —          | The hold's lifetime from now, in milliseconds. Give exactly one of `expiresAt` and `ttlMs`.              |
+
+## Postings
+
+A hold pays in the order a [spend](/economy/reference/operations/spend/) does: promo credit first,
+then spendable. Each part moves into its own held account, so the
+[backing check](/economy/concepts/solvency/) still counts the spendable part.
+
+| Account                | Side   | Amount                         |
+| ---------------------- | ------ | ------------------------------ |
+| `promo(userId)`        | debit  | the promo part                 |
+| `heldPromo(userId)`    | credit | the promo part                 |
+| `spendable(userId)`    | debit  | the rest of `amount`           |
+| `held(userId)`         | credit | the rest of `amount`           |
+
+The same transaction stores a <ApiLink to="interfaces/ports.Hold" /> row in state `OPEN`. The
+posting's meta seals its key, owner, amounts and expiry, and every close re-proves the row against it.
+
+## Expiry
+
+Expiry makes a hold due. The worker's `holds` sweep returns each due hold in its own transaction,
+under the same account locks a capture takes, so the two close a hold once between them. A due hold
+the sweep has not reached yet can still be captured or released. Running the sweep again finds
+nothing to do.
+
+## Reason codes
+
+| Code                 | When                                                                                                |
+| -------------------- | --------------------------------------------------------------------------------------------------- |
+| `INSUFFICIENT_FUNDS` | Promo plus spendable credit is below `amount`. Carries the spendable account, `need` and `have`.     |
+| `FUNDS_IMMATURE`     | The spendable part has not finished its [maturity wait](/economy/concepts/credit-maturity/).          |
+| `RISK_DENIED`        | The amount crosses the outflow [velocity window](/economy/concepts/spend-velocity/).                  |
+| `ECONOMY_PAUSED`     | A `user`'s hold lands inside a maintenance window.                                                    |
+
+Two concurrent holds for the last credits lock the same accounts, so exactly one commits. The other
+is declined with `INSUFFICIENT_FUNDS`.
+
+A malformed request throws `OP.MALFORMED`: both or neither of `expiresAt` and `ttlMs`, an expiry at
+or before now, a key that already names a hold, or a retried key with different inputs.
+
+## Caveats
+
+- The whole `amount` counts against the outflow velocity window when the hold commits. Its capture
+  adds nothing more.
+- A returned hold gives back the credit it took, in its place for the
+  [maturity wait](/economy/concepts/credit-maturity/). A deposit made while the hold was open keeps
+  its own wait.
+- Promo credit in a hold has left the promo balance, as a spend's promo part does. A grant that
+  expires meanwhile reverses only what the balance still holds; promo credit a hold returns after
+  that meets the promo sweep's surplus burn, as a refund's does.

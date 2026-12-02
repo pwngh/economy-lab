@@ -221,7 +221,7 @@ describe('Store capability test roster', () => {
   const titles = registeredTitles(SUITE_SOURCE);
 
   test('reads every title the conformance suite registers', () => {
-    assert.equal(titles.size, 78);
+    assert.equal(titles.size, 82);
   });
 
   test('names the capability roster and nothing else', () => {
@@ -913,8 +913,8 @@ describe('Store port coverage', () => {
   test('resolves the whole Store surface from the type, dropping nothing', () => {
     // Exact, not a floor: a member added to the port has to land here, and the deep-equal below
     // then has to account for it.
-    assert.equal(surface.members.length, 94);
-    assert.equal(surface.handles.length, 15);
+    assert.equal(surface.members.length, 99);
+    assert.equal(surface.handles.length, 16);
     // Every property walked came out as a member or as a handle. A sub-store carrying a
     // non-callable field would leave the counts apart, and that field would go silently uncovered.
     assert.equal(

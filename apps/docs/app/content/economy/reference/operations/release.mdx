@@ -1,0 +1,71 @@
+---
+title: 'Release'
+summary: 'Return a whole hold to the balances it came from, for a metered call that never reached the model.'
+order: 26
+status: stable
+sourceRefs:
+  [
+    'src/operations/holds.ts#L155 · release',
+    "src/contract.ts#L297 · kind 'release'",
+    'src/operations/holds.ts#L228 · returnHold',
+  ]
+apiRefs: ['variables/economy-lab.release']
+related:
+  [
+    'economy/reference/operations/hold',
+    'economy/reference/operations/capture',
+  ]
+---
+
+<ApiLink to="variables/economy-lab.release" /> returns a whole
+[hold](/economy/reference/operations/hold/): the promo part to `promo`, the rest to `spendable`.
+An app releases when the call fails before the provider reports any usage.
+
+```ts
+const outcome = await economy.submit(
+  release({
+    idempotencyKey: 'free_req_5f21',
+    actor: systemActor('app-credits'),
+    userId: 'usr_buyer',
+    holdKey: 'call_req_5f21',
+  }),
+);
+// → { status: "committed", transaction: { id: "txn_…", meta: { kind: "releaseHold", … } } }
+```
+
+## Parameters
+
+| Field            | Type                                                       | Default    | Description                                                         |
+| ---------------- | ---------------------------------------------------------- | ---------- | ------------------------------------------------------------------- |
+| `idempotencyKey` | `string`                                                   | (required) | A retry with the same inputs returns the original transaction.      |
+| `actor`          | [`Principal`](/economy/concepts/actors-and-authorization/) | (required) | A `system` or `operator` principal.                                 |
+| `userId`         | `string`                                                   | (required) | The hold's owner, which names the accounts the engine locks.        |
+| `holdKey`        | `string`                                                   | (required) | The `idempotencyKey` the hold was placed with.                      |
+
+## Postings
+
+| Account             | Side   | Amount                 |
+| ------------------- | ------ | ---------------------- |
+| `heldPromo(userId)` | debit  | the hold's promo part  |
+| `promo(userId)`     | credit | the hold's promo part  |
+| `held(userId)`      | debit  | the hold's other part  |
+| `spendable(userId)` | credit | the hold's other part  |
+
+The posting's id derives from the hold key, and the capture and the expiry sweep post the same
+id. The ledger therefore records one return per hold. The returned credit takes back its place in
+the [maturity wait](/economy/concepts/credit-maturity/), so a deposit made while the hold was open
+keeps its own wait.
+
+## Reason codes
+
+| Code            | When                                                    |
+| --------------- | ------------------------------------------------------- |
+| `UNKNOWN_HOLD`  | No hold has this key, or its owner is not `userId`.     |
+| `HOLD_CAPTURED` | The hold was captured.                                  |
+| `HOLD_RELEASED` | The hold was already released.                          |
+| `HOLD_EXPIRED`  | The expiry sweep returned the hold first.               |
+
+## Authorization
+
+Only a `system` or `operator` principal may release. A `user` who could release their own hold
+mid-call would get the call for free.

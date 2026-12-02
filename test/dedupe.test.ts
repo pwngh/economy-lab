@@ -221,6 +221,7 @@ const STORE_LAYER_NAMES = [
   'createAccrualStore',
   'createCheckpointStore',
   'createEntitlementStore',
+  'createHoldStore',
   'createIdempotencyStore',
   'createInboxStore',
   'createLedgerStore',
@@ -756,7 +757,7 @@ test('the store layer shares exactly the names it is recorded as sharing', () =>
     .filter((group: NameGroup) => group.family === 'STORE-LAYER')
     .map((group) => group.name);
   assert.deepEqual(found, STORE_LAYER_NAMES);
-  assert.equal(found.length, 48);
+  assert.equal(found.length, 49);
 });
 
 test('no literal value is written in two files, unless it is admitted with a reason', () => {
@@ -941,7 +942,7 @@ test('the rig-side invariant families are still stated at every recorded site', 
   assert.equal(examined, 12, `resolved ${examined} statements`);
 });
 
-// Twenty of the thirty pairs above their thresholds are the two engines against each other.
+// Twenty-one of the pairs above their thresholds are the two engines against each other.
 // Counted rather than listed: the roster that matters is the name one above, and this number is
 // here so the family cannot quietly grow while the reader is looking at the other axis. The
 // twins are all shipped — the store layer has no rig half, so the rig instrument never touches
@@ -950,8 +951,8 @@ test('the rig-side invariant families are still stated at every recorded site', 
 // can arrive in the rigs rather than here.
 test('the engine twins are the family they are recorded as', () => {
   const twins = near.pairs.filter((pair) => pair.family === 'STORE-LAYER');
-  assert.equal(twins.length, 20);
-  assert.equal(near.pairs.length, 41);
+  assert.equal(twins.length, 21);
+  assert.equal(near.pairs.length, 42);
   for (const pair of twins) {
     assert.equal(pair.channel, 'shipped');
     assert.ok(pair.dice >= thresholdFor(pair.channel));

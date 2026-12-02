@@ -130,6 +130,7 @@ export {
   readMinor,
   rowToAccrual,
   rowToCheckpoint,
+  rowToHold,
   rowToInbox,
   rowToOutbox,
   rowToPromoGrant,

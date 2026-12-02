@@ -29,6 +29,7 @@ import type {
   Checkpoint,
   InboxMessage,
   Movement,
+  Hold,
   PromoGrant,
   Saga,
   Sale,
@@ -249,6 +250,17 @@ const PROMO: PromoGrant = {
   reversed: false,
 };
 
+const HOLD: Hold = {
+  key: 'hold_q76',
+  userId: 'usr_q76',
+  amount: toAmount('CREDIT', 500n),
+  promo: toAmount('CREDIT', 100n),
+  expiresAt: 1_000,
+  txnId: 'txn_q76',
+  state: 'OPEN',
+  closedTxnId: null,
+};
+
 const ACCRUAL: AccrualRow = {
   orderId: 'ord_q76',
   sellerId: 'sel_q76',
@@ -440,6 +452,14 @@ const SAGA_DRIVES: Drive[] = [
   ['promos.holders', async (s) => drain(s.promos.holders())],
   ['promos.claimDue', async (s) => void (await s.promos.claimDue(1, 10))],
   ['promos.markReversed', async (s) => s.promos.markReversed(PROMO.id)],
+  ['holds.open', async (s) => s.holds.open(HOLD)],
+  ['holds.load', async (s) => void (await s.holds.load(HOLD.key))],
+  ['holds.listOpen', async (s) => drain(s.holds.listOpen('usr_q76'))],
+  ['holds.claimDue', async (s) => void (await s.holds.claimDue(1, 10))],
+  [
+    'holds.close',
+    async (s) => void (await s.holds.close(HOLD.key, 'RELEASED', 'txn_q77')),
+  ],
   [
     'entitlements.grant',
     async (s) => s.entitlements.grant('usr_q76', 'sku_q76', { quantity: 1 }),
@@ -683,16 +703,16 @@ describe('http store route roster', () => {
     assert.deepEqual(BEGIN_ARMS, ['begin']);
     assert.deepEqual(TX_ARMS, ['commit', 'rollback', 'ledger']);
     assert.equal(LEDGER_METHODS.length, 15);
-    assert.equal(SUBSTORE_KEYS.length, 49);
+    assert.equal(SUBSTORE_KEYS.length, 54);
     assert.equal(
       new Set(SUBSTORE_KEYS).size,
-      49,
+      54,
       'a route key is declared twice',
     );
-    assert.equal(SERVER_ROUTES.length, 81);
+    assert.equal(SERVER_ROUTES.length, 86);
     assert.equal(
       new Set(SERVER_ROUTES).size,
-      81,
+      86,
       'a route is reachable two ways',
     );
   });
@@ -711,7 +731,7 @@ describe('http store route roster', () => {
       ),
     ];
     assert.deepEqual([...OBSERVED.perLabel.keys()].sort(), expected.sort());
-    assert.equal(expected.length, 84);
+    assert.equal(expected.length, 89);
   });
 
   test('every port the transaction unit shares with the store has the same members', () => {
@@ -727,7 +747,7 @@ describe('http store route roster', () => {
         `${port} differs between the store and the transaction unit`,
       );
     }
-    assert.equal(Object.keys(OBSERVED.unitKeys).length, 11);
+    assert.equal(Object.keys(OBSERVED.unitKeys).length, 12);
   });
 
   test('every client path is a route the server declares, and the reverse', () => {
@@ -743,8 +763,8 @@ describe('http store route roster', () => {
       [],
       'the server answers a route no client path reaches',
     );
-    assert.equal(client.size, 81);
-    assert.equal(server.size, 81);
+    assert.equal(client.size, 86);
+    assert.equal(server.size, 86);
   });
 
   test('every drive but the in-transaction-only refusals put a request on the wire', () => {
@@ -763,7 +783,7 @@ describe('http store route roster', () => {
       observed += 1;
     }
     assert.equal(refused.size, 5);
-    assert.equal(observed, 79);
+    assert.equal(observed, 84);
   });
 
   test('every request the client sent was answered', () => {
@@ -775,7 +795,7 @@ describe('http store route roster', () => {
       refused.map((row) => row.path),
       [],
     );
-    assert.equal(OBSERVED.log.length, 84);
+    assert.equal(OBSERVED.log.length, 89);
   });
 });
 
@@ -844,7 +864,7 @@ describe('http store route resolution', () => {
       );
       answered += 1;
     }
-    assert.equal(answered, 81);
+    assert.equal(answered, 86);
   });
 
   test('the same body under a misspelled route name is refused', async () => {
@@ -859,7 +879,7 @@ describe('http store route resolution', () => {
       }
     }
     assert.deepEqual(resolved, [], 'a route that does not exist answered');
-    assert.equal(requests.size, 81);
+    assert.equal(requests.size, 86);
   });
 
   test('every refusal is permanent and names the name that failed', async () => {
@@ -888,7 +908,7 @@ describe('http store route resolution', () => {
     // `/tx/begin` misnamed is not a route miss: `txDispatch` reads the segment after `tx` as a
     // session id once it is not `begin`, so the server is asked for a transaction it never minted.
     assert.deepEqual(byCode.get(ERROR_CODES.UNKNOWN_SESSION), ['/tx/begin']);
-    assert.equal(byCode.get(ERROR_CODES.UNKNOWN_ROUTE)?.length, 80);
+    assert.equal(byCode.get(ERROR_CODES.UNKNOWN_ROUTE)?.length, 85);
     assert.deepEqual([...byCode.keys()].sort(), [
       ERROR_CODES.UNKNOWN_ROUTE,
       ERROR_CODES.UNKNOWN_SESSION,

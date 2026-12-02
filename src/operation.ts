@@ -416,6 +416,75 @@ export const reversePayout = define('reversePayout');
 export const settlePayout = define('settlePayout');
 
 /**
+ * Builds a `hold` operation. It sets credit aside before a metered call, so the call can never
+ * charge past the balance.
+ *
+ * It moves `amount` out of the user's `promo` balance first, then `spendable`, into their `held`
+ * accounts. The spendable part must have matured, as a spend's must. The hold's key is its own
+ * `idempotencyKey`; `capture` and `release` name it as `holdKey`. Give exactly one of
+ * `expiresAt` (epoch milliseconds) and `ttlMs`. Once due, the worker's `holds` sweep returns the
+ * hold, unless a capture or release closed it first.
+ *
+ * Rejects with `INSUFFICIENT_FUNDS`, `FUNDS_IMMATURE`, `RISK_DENIED` (the amount counts against
+ * the outflow window), or `ECONOMY_PAUSED` for a `user` actor. A `user` may hold only their own
+ * credit.
+ *
+ * @example
+ * const outcome = await economy.submit(hold({
+ *   idempotencyKey: idempotencyKey('call', 'req_5f21'),
+ *   actor: systemActor('app-credits'),
+ *   userId: 'usr_buyer',
+ *   amount: toAmount('CREDIT', 2_000n), // the worst case: 20 credits
+ *   ttlMs: 10 * 60_000,
+ * }));
+ */
+export const hold = define('hold');
+
+/**
+ * Builds a `capture` operation. It charges the exact usage after a metered call and returns the
+ * rest of the hold.
+ *
+ * In one transaction it returns the whole hold, then posts `amount` as a spend: promo credit
+ * first, the platform fee, each recipient's share, and `merchantFunded` all work as on `spend`.
+ * The sale is recorded under the hold key, so `refund` takes `holdKey` as its `orderId`.
+ *
+ * Restricted to a `system` or `operator` actor. `userId` names the hold's owner, the accounts the
+ * engine locks.
+ *
+ * Rejects with `UNKNOWN_HOLD`, `CAPTURE_EXCEEDS_HOLD` (carries `held`), `DUPLICATE_ORDER`, or
+ * `HOLD_CAPTURED`, `HOLD_RELEASED` or `HOLD_EXPIRED` once the hold has closed.
+ *
+ * @example
+ * const outcome = await economy.submit(capture({
+ *   idempotencyKey: idempotencyKey('charge', 'req_5f21'),
+ *   actor: systemActor('app-credits'),
+ *   userId: 'usr_buyer',
+ *   holdKey: idempotencyKey('call', 'req_5f21'),
+ *   amount: toAmount('CREDIT', 745n), // the call used 7.45 credits
+ *   sku: 'agent_tutor',
+ *   recipients: [{ sellerId: 'usr_creator', shareBps: 10_000 }],
+ * }));
+ */
+export const capture = define('capture');
+
+/**
+ * Builds a `release` operation. It returns a whole hold, for a call that never reached the
+ * model.
+ *
+ * Restricted to a `system` or `operator` actor. Rejects with `UNKNOWN_HOLD`, or
+ * `HOLD_CAPTURED`, `HOLD_RELEASED` or `HOLD_EXPIRED` once the hold has closed.
+ *
+ * @example
+ * const outcome = await economy.submit(release({
+ *   idempotencyKey: idempotencyKey('free', 'req_5f21'),
+ *   actor: systemActor('app-credits'),
+ *   userId: 'usr_buyer',
+ *   holdKey: idempotencyKey('call', 'req_5f21'),
+ * }));
+ */
+export const release = define('release');
+
+/**
  * Mints an idempotency key: `idem_` plus the joined parts when given (so a caller can derive the
  * same key on retry from its own identifiers), else a random UUID for one-shot scripts.
  */

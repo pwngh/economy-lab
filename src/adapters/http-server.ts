@@ -21,6 +21,7 @@ import type { AccountRef } from '#src/accounts.ts';
 import type {
   AccrualRow,
   Reproof,
+  HoldState,
   SagaState,
   Store,
   Unit,
@@ -463,6 +464,26 @@ const SUBSTORE_ROUTES: Record<string, SubHandler> = {
     await unit.subscriptions.markLapsed(body.id as string);
     return null;
   },
+  'holds/open': async (unit, body) => {
+    await unit.holds.open(decodeWire.hold(body.hold));
+    return null;
+  },
+  'holds/load': async (unit, body) => {
+    const hold = await unit.holds.load(body.key as string);
+    return hold === null ? null : encodeWire.hold(hold);
+  },
+  'holds/listOpen': (unit, body) =>
+    collect(unit.holds.listOpen(body.userId as string), encodeWire.hold),
+  'holds/claimDue': async (unit, body) =>
+    (await unit.holds.claimDue(body.now as number, body.limit as number)).map(
+      encodeWire.hold,
+    ),
+  'holds/close': (unit, body) =>
+    unit.holds.close(
+      body.key as string,
+      body.state as Exclude<HoldState, 'OPEN'>,
+      body.closedTxnId as string,
+    ),
   'promos/open': async (unit, body) => {
     await unit.promos.open(decodeWire.promoGrant(body.grant));
     return null;

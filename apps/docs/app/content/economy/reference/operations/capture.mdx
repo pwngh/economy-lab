@@ -1,0 +1,99 @@
+---
+title: 'Capture'
+summary: 'Charge the exact usage of a metered call from its hold, as a spend, and return the rest. A hold is captured at most once.'
+order: 24
+status: stable
+sourceRefs:
+  [
+    'src/operations/holds.ts#L109 · capture',
+    "src/contract.ts#L284 · kind 'capture'",
+    'src/operations/holds.ts#L228 · returnHold',
+  ]
+apiRefs: ['variables/economy-lab.capture']
+related:
+  [
+    'economy/reference/operations/hold',
+    'economy/reference/operations/release',
+    'economy/reference/operations/refund',
+  ]
+---
+
+<ApiLink to="variables/economy-lab.capture" /> charges a metered call once it reports its usage.
+In one transaction it returns the whole [hold](/economy/reference/operations/hold/), then posts
+`amount` as a [spend](/economy/reference/operations/spend/). The rest of the hold stays with the
+buyer.
+
+Here the call used 7.45 of the 20 credits held, and its creator earns the net:
+
+```ts
+const outcome = await economy.submit(
+  capture({
+    idempotencyKey: 'charge_req_5f21',
+    actor: systemActor('app-credits'),
+    userId: 'usr_buyer',
+    holdKey: 'call_req_5f21',
+    amount: toAmount('CREDIT', 745n),
+    sku: 'agent_tutor',
+    recipients: [{ sellerId: 'usr_creator', shareBps: 10_000 }],
+  }),
+);
+// → { status: "committed", transaction: { id: "txn_…", meta: { kind: "capture", … } } }
+```
+
+## Parameters
+
+| Field            | Type                                                       | Default    | Description                                                                                                  |
+| ---------------- | ---------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------ |
+| `idempotencyKey` | `string`                                                   | (required) | A retry with the same inputs returns the original transaction.                                               |
+| `actor`          | [`Principal`](/economy/concepts/actors-and-authorization/) | (required) | A `system` or `operator` principal.                                                                          |
+| `userId`         | `string`                                                   | (required) | The hold's owner. It names the accounts the engine locks before it reads the hold.                           |
+| `holdKey`        | `string`                                                   | (required) | The `idempotencyKey` the hold was placed with.                                                               |
+| `amount`         | [`Amount`](/economy/concepts/money-model/)                 | (required) | The exact usage, in `CREDIT`: strictly positive and at most the hold.                                        |
+| `sku`            | `string`                                                   | (required) | What the call bought, granted as on `spend`.                                                                 |
+| `recipients`     | `Recipient[]`                                              | (required) | Who earns from the sale, in basis points of the post-fee net, as on `spend`.                                 |
+| `merchantFunded` | `boolean`                                                  | `false`    | As on `spend`: the merchant funds the promo-paid part, and no seller is paid for it.                         |
+
+## Postings
+
+The capture posts two entries in one transaction. The first returns the hold:
+
+| Account             | Side   | Amount                 |
+| ------------------- | ------ | ---------------------- |
+| `heldPromo(userId)` | debit  | the hold's promo part  |
+| `promo(userId)`     | credit | the hold's promo part  |
+| `held(userId)`      | debit  | the hold's other part  |
+| `spendable(userId)` | credit | the hold's other part  |
+
+The second is the sale, posted exactly as a `spend` of `amount` with `orderId` set to the hold
+key. Promo credit pays first, the platform fee comes off the top, and each recipient's share
+credits their `earned` balance. Its meta carries `kind: 'capture'` and the `holdKey`, and it is the
+transaction the outcome returns.
+
+Because the charge is a sale, [refund](/economy/reference/operations/refund/) takes the hold key as
+its `orderId`, in part or in full.
+
+## Reason codes
+
+| Code                   | When                                                                                     |
+| ---------------------- | ---------------------------------------------------------------------------------------- |
+| `UNKNOWN_HOLD`         | No hold has this key, or its owner is not `userId`.                                      |
+| `CAPTURE_EXCEEDS_HOLD` | `amount` is more than the hold. Carries `held`. The hold stays open.                      |
+| `HOLD_CAPTURED`        | The hold was already captured.                                                            |
+| `HOLD_RELEASED`        | The hold was released.                                                                    |
+| `HOLD_EXPIRED`         | The expiry sweep returned the hold first.                                                 |
+| `DUPLICATE_ORDER`      | A sale already uses the hold key as its `orderId`.                                        |
+
+A capture and a release, or a capture and the expiry sweep, lock the same accounts. Whichever
+commits first closes the hold, and the other gets the named decline. A retried capture with
+different inputs throws `OP.MALFORMED`.
+
+## Authorization
+
+Only a `system` or `operator` principal may capture. The app that ran the call decides what it
+cost, so a `user` could otherwise pay less than their usage.
+
+## Caveats
+
+- `capture` is not checked against the [catalog port](/economy/ports/catalog/). Its price is
+  metered, and the hold bounds it.
+- A capture of a due hold the sweep has not reached yet still succeeds.

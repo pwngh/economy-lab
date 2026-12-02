@@ -12,4 +12,5 @@ Notable changes to `@pwngh/economy-postgres`, newest first. Dates are npm publis
 - `schemaName` isolates a run in its own schema and drops it on close; `layout` provisions standard or hash-partitioned growth tables.
 - `connectionTimeoutMillis` defaults to 10s, where `pg` has no default of its own.
 - `schema: 'skip'` is the break-glass past the stamp gate; migration is an external job, never an open option.
+- The store carries `holds`, the buyer-hold table, under schema stamp `21`.
 - `@pwngh/economy-postgres/driver` carries `openPgPool` and `loadPg`, for tooling that keeps its own tables beside the ledger.

@@ -17,7 +17,7 @@
 -- ============================================================================
 create table accounts (
   id         text        primary key,
-  kind       text        not null check (kind in ('spendable', 'earned', 'promo', 'escrow', 'reserved', 'system')),
+  kind       text        not null check (kind in ('spendable', 'earned', 'promo', 'escrow', 'reserved', 'held', 'held_promo', 'system')),
   currency   text        not null check (currency in ('CREDIT', 'USD')),
   created_at timestamptz not null default now(),
   -- Lets legs carry a composite FK to (id, currency), so a leg's currency must match its account's.
@@ -272,6 +272,24 @@ create table promo_grants (
   reversed   boolean not null default false
 );
 create index promo_grants_due_idx on promo_grants (expires_at) where reversed = false;
+
+-- ============================================================================
+-- Buyer holds: credit set aside before a metered call. Keyed by the hold operation's idempotency
+-- key. A hold closes once, by capture, release or the expiry sweep, and the posting that opened it
+-- seals the amounts this row repeats.
+-- ============================================================================
+create table holds (
+  key           text   primary key,
+  user_id       text   not null,
+  amount        bigint not null check (amount > 0),
+  promo         bigint not null check (promo >= 0 and promo <= amount),
+  expires_at    bigint not null,
+  txn_id        text   not null,
+  state         text   not null check (state in ('OPEN', 'CAPTURED', 'RELEASED', 'EXPIRED')),
+  closed_txn_id text
+);
+create index holds_open_user_idx on holds (user_id, expires_at) where state = 'OPEN';
+create index holds_due_idx on holds (expires_at) where state = 'OPEN';
 
 -- ============================================================================
 -- Entitlements: what a user owns (access to a SKU), tracked separately from the money ledger.
@@ -644,7 +662,7 @@ create or replace trigger account_balances_integrity
 -- src/schema.ts together, whenever this file changes.
 -- ============================================================================
 create table schema_meta (version text not null);
-insert into schema_meta (version) values ('20');
+insert into schema_meta (version) values ('21');
 
 -- Deployed at-a-glance column docs (visible via \d+); the banners above carry the depth.
 comment on column accounts.id is 'Account id; platform:<name> or usr_<uuid>:<kind>.';
@@ -703,6 +721,14 @@ comment on column promo_grants.amount is 'Full original grant in minor units; no
 comment on column promo_grants.currency is 'CREDIT or USD; always CREDIT in practice.';
 comment on column promo_grants.expires_at is 'Epoch ms the grant expires.';
 comment on column promo_grants.reversed is 'True once the unspent remainder was reversed.';
+comment on column holds.key is 'The hold operation''s idempotency key; primary key.';
+comment on column holds.user_id is 'Buyer whose credit the hold sets aside.';
+comment on column holds.amount is 'CREDIT minor units held, promo part included; positive.';
+comment on column holds.promo is 'CREDIT minor units taken from the promo balance.';
+comment on column holds.expires_at is 'Epoch ms the hold becomes due for the expiry sweep.';
+comment on column holds.txn_id is 'Posting that opened the hold and seals this row.';
+comment on column holds.state is 'OPEN, then once CAPTURED, RELEASED or EXPIRED.';
+comment on column holds.closed_txn_id is 'Posting that returned the hold; null while OPEN.';
 comment on column entitlements.user_id is 'Owner of the entitlement; part of primary key.';
 comment on column entitlements.sku is 'SKU the user owns; part of primary key.';
 comment on column entitlements.source is 'What granted it (sale:<orderId>, subscription:<id>); part of primary key, empty when unattributed.';

@@ -207,6 +207,7 @@ const APP_DML_TABLES = [
   'sales',
   'payout_sagas',
   'promo_grants',
+  'holds',
   'entitlements',
   'subscriptions',
   'trust_attempts',

@@ -148,18 +148,18 @@ describe('docs↔source anchors resolve against the library tree', () => {
   test(`the inventory reconciles: ${inventory.pages.length} pages, ${inventory.chips.length} chips, none unparsed`, () => {
     // Exact, not a floor. A collector that silently stops seeing a family of chips — which is how
     // six `kind 'topUp'` chips hid behind their own quoting — moves these numbers.
-    expect(inventory.pages.length).toBe(76);
-    expect(inventory.frontmatterEntries).toBe(231);
+    expect(inventory.pages.length).toBe(79);
+    expect(inventory.frontmatterEntries).toBe(241);
     expect(inventory.sourceLinkTags).toBe(57);
     // Every raw hit became a chip: nothing was dropped between the scan and the parse.
     expect(inventory.chips.length).toBe(inventory.frontmatterEntries + inventory.sourceLinkTags);
-    expect(inventory.chips.length).toBe(288);
+    expect(inventory.chips.length).toBe(298);
     expect(inventory.unparsed).toEqual([]);
   });
 
   test(`the checked set: ${ranged.length} chips carry a line range and every one of them names a symbol`, () => {
-    expect(ranged.length).toBe(171);
-    expect(points.length).toBe(124);
+    expect(ranged.length).toBe(181);
+    expect(points.length).toBe(134);
     expect(spans.length).toBe(47);
     // The hole this gate was rewritten to close. A ranged chip with no symbol is unresolvable by
     // construction, so the roster of them is empty rather than exempt.
@@ -205,7 +205,7 @@ describe('docs↔source anchors resolve against the library tree', () => {
     // The positive control. "A wrong chip fails" is satisfiable by failing everything, so the gate
     // has to be shown answering yes as well as no — on the real corpus, at a stated size.
     const landing = points.filter((c) => resolveChip(c, ctx) === null);
-    expect(landing.length).toBe(124);
+    expect(landing.length).toBe(134);
   });
 
   test(`every one of the ${points.length} point chips fails when moved a single line`, () => {

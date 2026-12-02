@@ -59,6 +59,17 @@ export default defineConfig({
       // The published names, as the snippets import them; same sources the #src rules resolve.
       { find: /^@pwngh\/economy-lab\/store-kit$/, replacement: `${repoRoot}src/store-kit.ts` },
       { find: /^@pwngh\/economy-lab\/adapters$/, replacement: `${repoRoot}src/adapters/index.ts` },
+      // The built packages the console composes (@pwngh/economy-core) import these subpaths; left
+      // to the exports map they resolve into dist/ and bundle a second copy of the engine.
+      { find: /^@pwngh\/economy-lab\/contract$/, replacement: `${repoRoot}src/wire-contract.ts` },
+      { find: /^@pwngh\/economy-lab\/netting$/, replacement: `${repoRoot}src/netting.ts` },
+      { find: /^@pwngh\/economy-lab\/server$/, replacement: `${repoRoot}src/server.ts` },
+      { find: /^@pwngh\/economy-lab\/worker$/, replacement: `${repoRoot}src/worker/index.ts` },
+      {
+        find: /^@pwngh\/economy-lab\/supervisor$/,
+        replacement: `${repoRoot}src/supervisor/index.ts`,
+      },
+      { find: /^@pwngh\/economy-lab\/ports$/, replacement: `${repoRoot}src/ports.ts` },
       { find: /^@pwngh\/economy-lab$/, replacement: `${repoRoot}src/index.ts` },
       { find: /^#(.*)$/, replacement: `${repoRoot}$1` },
       { find: /^~\/(.*)$/, replacement: `${consoleApp}$1` },

@@ -7,8 +7,8 @@ sourceRefs:
   [
     'src/operations/requestPayout.ts#L39 · requestPayout',
     "src/contract.ts#L150 · kind 'requestPayout'",
-    'src/operations/registry.ts#L61 · REGISTRY',
-    'src/ports.ts#L1730-L1736 · SAGA_STATES',
+    'src/operations/registry.ts#L62 · REGISTRY',
+    'src/ports.ts#L1764-L1770 · SAGA_STATES',
   ]
 apiRefs: ['variables/economy-lab.requestPayout']
 related:
@@ -92,13 +92,13 @@ The commit posts one balanced [double-entry](/economy/concepts/accounts-and-doub
 
 The credits now belong to the payout workflow. They leave the balance-holds API's `total`; they are not counted in that API's `reserved` bucket. `PAYOUT_RESERVE` and a [balance hold](/economy/concepts/credit-maturity/#balance-holds) are separate accounts with different release rules. The USD entry is posted only when the payout settles.
 
-The same transaction creates a <ApiLink to="interfaces/ports.Saga" /> in state `RESERVED` (see <SourceLink to="src/ports.ts#L1730-L1736 · SAGA_STATES" />). It stores the USD quote and rate ID at request time. The quote uses the [`payout`](/economy/concepts/money-model/) rate and rounds down. The worker submits that stored amount, and settlement records it without looking up a new rate. A payout rate above `par` is refused with `CONFIG_INVALID`.
+The same transaction creates a <ApiLink to="interfaces/ports.Saga" /> in state `RESERVED` (see <SourceLink to="src/ports.ts#L1764-L1770 · SAGA_STATES" />). It stores the USD quote and rate ID at request time. The quote uses the [`payout`](/economy/concepts/money-model/) rate and rounds down. The worker submits that stored amount, and settlement records it without looking up a new rate. A payout rate above `par` is refused with `CONFIG_INVALID`.
 
 The committed transaction's `meta.sagaId` names the saga it opened, so a caller can follow the payout with `read.saga(sagaId)` instead of scanning `read.payouts()` for its own request.
 
 ## Authorization
 
-`requestPayout` is not a privileged operation, so an end `user` can run it, but only for their own account. The ownership check requires the caller to own the `earned` account being debited; a `user` requesting another seller's payout is refused with `AUTH.UNAUTHORIZED` (see <SourceLink to="src/economy.ts#L950 · debitedUserAccounts" />).
+`requestPayout` is not a privileged operation, so an end `user` can run it, but only for their own account. The ownership check requires the caller to own the `earned` account being debited; a `user` requesting another seller's payout is refused with `AUTH.UNAUTHORIZED` (see <SourceLink to="src/economy.ts#L954 · debitedUserAccounts" />).
 
 A `system` service or a human `operator` may also request a payout on a seller's behalf. See [actors and authorization](/economy/concepts/actors-and-authorization/) for the full rule.
 

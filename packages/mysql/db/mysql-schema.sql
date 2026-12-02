@@ -58,6 +58,8 @@ DROP TABLE IF EXISTS accrual_rows;
 
 DROP TABLE IF EXISTS promo_grants;
 
+DROP TABLE IF EXISTS holds;
+
 DROP TABLE IF EXISTS subscriptions;
 
 DROP TABLE IF EXISTS entitlements;
@@ -88,7 +90,7 @@ CREATE TABLE accounts (
      kind       VARCHAR(16)  NOT NULL,
      currency   VARCHAR(8)   NOT NULL,
      created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-     CHECK (kind IN ('spendable', 'earned', 'promo', 'escrow', 'reserved', 'system')),
+     CHECK (kind IN ('spendable', 'earned', 'promo', 'escrow', 'reserved', 'held', 'held_promo', 'system')),
      CHECK (currency IN ('CREDIT', 'USD')),
      -- Lets legs carry a composite FK to (id, currency), so a leg's currency must match its account's.
      UNIQUE KEY accounts_id_currency_uq (id, currency)
@@ -290,6 +292,23 @@ CREATE TABLE promo_grants (
      CHECK (currency IN ('CREDIT', 'USD')),
      KEY promo_grants_due_idx (reversed, expires_at)
    ) COMMENT='Promotional credit grants with their expiry and reversal state.';
+
+-- Rationale in db/postgresql-schema.sql (holds banner).
+CREATE TABLE holds (
+     `key`         VARCHAR(255) PRIMARY KEY COMMENT 'The hold operation idempotency key; primary key.',
+     user_id       VARCHAR(64)  NOT NULL COMMENT 'Buyer whose credit the hold sets aside.',
+     amount        BIGINT       NOT NULL COMMENT 'CREDIT minor units held, promo part included; positive.',
+     promo         BIGINT       NOT NULL COMMENT 'CREDIT minor units taken from the promo balance.',
+     expires_at    BIGINT       NOT NULL COMMENT 'Epoch ms the hold becomes due for the expiry sweep.',
+     txn_id        VARCHAR(64)  NOT NULL COMMENT 'Posting that opened the hold and seals this row.',
+     state         VARCHAR(16)  NOT NULL COMMENT 'OPEN, then once CAPTURED, RELEASED or EXPIRED.',
+     closed_txn_id VARCHAR(64)  NULL COMMENT 'Posting that returned the hold; null while OPEN.',
+     CHECK (amount > 0),
+     CHECK (promo >= 0 AND promo <= amount),
+     CHECK (state IN ('OPEN', 'CAPTURED', 'RELEASED', 'EXPIRED')),
+     KEY holds_open_user_idx (user_id, state, expires_at),
+     KEY holds_due_idx (state, expires_at)
+   ) COMMENT='Buyer holds: credit set aside until a capture, release or expiry closes it.';
 
 -- Rationale in db/postgresql-schema.sql (entitlements banner).
 CREATE TABLE entitlements (
@@ -652,4 +671,4 @@ CREATE TABLE schema_meta (
    ) COMMENT='Single-row schema version stamp, checked at startup.';
 -- = SCHEMA_VERSION (src/schema.ts) and the Postgres stamp. No trailing comment on the INSERT
 -- line: the statement splitter reads line ends for the delimiter.
-INSERT INTO schema_meta (version) VALUES ('20');
+INSERT INTO schema_meta (version) VALUES ('21');

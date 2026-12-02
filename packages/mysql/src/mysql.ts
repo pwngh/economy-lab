@@ -47,6 +47,7 @@ import {
   rowToOutbox,
   rowToInbox,
   rowToPromoGrant,
+  rowToHold,
   sortByAccountId,
   withTransientRetry,
   retryTelemetry,
@@ -111,6 +112,7 @@ import type {
   OutboxStore,
   Posting,
   PromoStore,
+  HoldStore,
   Range,
   ReplayStore,
   Saga,
@@ -876,6 +878,10 @@ async function* timelineOf(
   }
 }
 
+// A returned buyer hold is not a lot: it gives back the lots its hold took, in their place, so a
+// newer deposit keeps its own maturity. The memory store skips the same postings.
+const NOT_HOLD_RETURN = `COALESCE(JSON_UNQUOTE(JSON_EXTRACT(p.meta, '$.kind')), '') <> 'releaseHold'`;
+
 // One page of an account's lots. The first page honors the caller's lot offset. Later pages
 // continue from the keyset (last l.id) instead, never re-scanning rows via OFFSET.
 async function lotPage(
@@ -896,7 +902,7 @@ async function lotPage(
         `SELECT l.id AS leg_id, p.id AS txn_id, p.meta AS meta, l.currency AS currency,
                 l.amount AS amount, p.posted_at AS posted_at
            FROM legs l JOIN postings p ON l.posting_id = p.id
-          WHERE l.account_id = ? AND l.amount ${lotSign} 0
+          WHERE l.account_id = ? AND l.amount ${lotSign} 0 AND ${NOT_HOLD_RETURN}
           ORDER BY l.id ${page.direction}
           LIMIT ? OFFSET ?`,
         [account, page.pageSize, page.offset],
@@ -906,7 +912,8 @@ async function lotPage(
         `SELECT l.id AS leg_id, p.id AS txn_id, p.meta AS meta, l.currency AS currency,
                 l.amount AS amount, p.posted_at AS posted_at
            FROM legs l JOIN postings p ON l.posting_id = p.id
-          WHERE l.account_id = ? AND l.amount ${lotSign} 0 AND l.id ${after} ?
+          WHERE l.account_id = ? AND l.amount ${lotSign} 0 AND ${NOT_HOLD_RETURN}
+            AND l.id ${after} ?
           ORDER BY l.id ${page.direction}
           LIMIT ?`,
         [account, page.cursor, page.pageSize],
@@ -1831,6 +1838,68 @@ function createPromoStore(exec: MysqlExecutor): PromoStore {
   };
 }
 
+// --- Hold store -------------------------------------------------------------------
+
+// Buyer holds. `close` is guarded on state = 'OPEN', so a hold closes once whatever the caller.
+function createHoldStore(exec: MysqlExecutor): HoldStore {
+  return {
+    open: async (hold) => {
+      await execWrite(
+        exec,
+        `INSERT INTO holds
+           (\`key\`, user_id, amount, promo, expires_at, txn_id, state, closed_txn_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE \`key\` = \`key\``,
+        [
+          hold.key,
+          hold.userId,
+          hold.amount.minor.toString(),
+          hold.promo.minor.toString(),
+          hold.expiresAt,
+          hold.txnId,
+          hold.state,
+          hold.closedTxnId,
+        ],
+      );
+    },
+    load: async (key) => {
+      const result = await rows(
+        exec,
+        'SELECT * FROM holds WHERE `key` = ? LIMIT 1',
+        [key],
+      );
+      return result[0] === undefined ? null : rowToHold(result[0]);
+    },
+    listOpen: async function* (userId) {
+      const result = await rows(
+        exec,
+        `SELECT * FROM holds WHERE user_id = ? AND state = 'OPEN'
+          ORDER BY expires_at, \`key\``,
+        [userId],
+      );
+      for (const row of result) {
+        yield rowToHold(row);
+      }
+    },
+    claimDue: async (now, limit) => {
+      const result = await rows(
+        exec,
+        `SELECT * FROM holds WHERE state = 'OPEN' AND expires_at <= ?
+          ORDER BY expires_at, \`key\` LIMIT ?`,
+        [now, limit],
+      );
+      return result.map(rowToHold);
+    },
+    close: async (key, state, closedTxnId) =>
+      (await execWrite(
+        exec,
+        `UPDATE holds SET state = ?, closed_txn_id = ?
+          WHERE \`key\` = ? AND state = 'OPEN'`,
+        [state, closedTxnId, key],
+      )) > 0,
+  };
+}
+
 // --- Accrual store ----------------------------------------------------------------
 
 // Parked seller shares under the accrual split. The claim reads take FOR UPDATE row locks with
@@ -2499,6 +2568,7 @@ function buildUnit(deps: ExecDeps, trust: TrustStore): Unit {
     entitlements: createEntitlementStore(deps),
     subscriptions: createSubscriptionStore(deps.exec),
     promos: createPromoStore(deps.exec),
+    holds: createHoldStore(deps.exec),
     trust,
     accruals: createAccrualStore(deps),
   };
@@ -2614,6 +2684,7 @@ function buildMysqlStore(
     entitlements: auto.entitlements,
     subscriptions: auto.subscriptions,
     promos: auto.promos,
+    holds: auto.holds,
     trust,
     accruals: auto.accruals,
     checkpoints: createCheckpointStore(pool),

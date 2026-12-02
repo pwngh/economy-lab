@@ -50,6 +50,8 @@ import type {
   OutboxMessage,
   OutboxStore,
   Posting,
+  Hold,
+  HoldStore,
   PromoGrant,
   PromoStore,
   Range,
@@ -709,10 +711,15 @@ async function* timelineOf(
 // the path, because `lottedAccounts` selects postings. The SQL engines filter legs in the query
 // and keep this check only against a drifted schema; here it is the filter.
 // `source`/`maturesAt` fall back to "unknown" and mature-now when the metadata omits them.
+// A returned buyer hold is not a lot either: it gives back the lots its hold took, in their place,
+// as the SQL engines' `releaseHold` filter does.
 function* lotsOfPosting(
   row: StoredPosting,
   account: AccountRef,
 ): Generator<Lot> {
+  if (row.meta.kind === 'releaseHold') {
+    return;
+  }
   for (const leg of row.legs) {
     if (leg.account !== account) {
       continue;
@@ -1397,6 +1404,54 @@ function createSubscriptionStore(): SubscriptionStore & Participant {
 
 // Tracks promo grants so the expiry sweep can reverse the unspent remainder once the grant
 // expires, and never twice.
+// Open holds by expiry, ties by key, matching the SQL engines' `order by expires_at, key`.
+function openHoldsBy(
+  rows: Map<string, Hold>,
+  keep: (hold: Hold) => boolean,
+): Hold[] {
+  return [...rows.values()]
+    .filter((hold) => hold.state === 'OPEN' && keep(hold))
+    .sort(
+      (a, b) =>
+        a.expiresAt - b.expiresAt ||
+        (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
+    )
+    .map((hold) => ({ ...hold }));
+}
+
+function createHoldStore(): HoldStore & Participant {
+  const journal = createJournal();
+  const rows = new Map<string, Hold>();
+  return {
+    journal,
+    open: async (hold, _options?: CallOptions) => {
+      if (rows.has(hold.key)) {
+        return;
+      }
+      journal.record(() => rows.delete(hold.key));
+      rows.set(hold.key, { ...hold });
+    },
+    load: async (key, _options?: CallOptions) => {
+      const hold = rows.get(key);
+      return hold ? { ...hold } : null;
+    },
+    listOpen: async function* (userId, _options?: CallOptions) {
+      yield* openHoldsBy(rows, (hold) => hold.userId === userId);
+    },
+    claimDue: async (now, limit, _options?: CallOptions) =>
+      openHoldsBy(rows, (hold) => hold.expiresAt <= now).slice(0, limit),
+    close: async (key, state, closedTxnId, _options?: CallOptions) => {
+      const hold = rows.get(key);
+      if (!hold || hold.state !== 'OPEN') {
+        return false;
+      }
+      recordRowUndo(journal, rows, key);
+      rows.set(key, { ...hold, state, closedTxnId });
+      return true;
+    },
+  };
+}
+
 function createPromoStore(): PromoStore & Participant {
   const journal = createJournal();
   const rows = new Map<string, PromoGrant>();
@@ -1916,6 +1971,7 @@ export function memoryStore(deps?: {
   const entitlements = createEntitlementStore({ clock });
   const subscriptions = createSubscriptionStore();
   const promos = createPromoStore();
+  const holds = createHoldStore();
   const trust = createTrustStore(clock, velocityWindowMs);
   const accruals = createAccrualStore({ clock });
   const checkpoints = createCheckpointStore();
@@ -1933,6 +1989,7 @@ export function memoryStore(deps?: {
     entitlements,
     subscriptions,
     promos,
+    holds,
     trust,
     accruals,
   };

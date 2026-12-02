@@ -88,6 +88,15 @@
                   },
                   {
                     "$ref": "#/components/schemas/Op_settlePayout"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Op_hold"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Op_capture"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Op_release"
                   }
                 ]
               }
@@ -611,6 +620,73 @@
               "sku": {},
               "field": {}
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "reason",
+              "holdKey"
+            ],
+            "properties": {
+              "reason": {
+                "const": "UNKNOWN_HOLD"
+              },
+              "holdKey": {}
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "reason",
+              "holdKey"
+            ],
+            "properties": {
+              "reason": {
+                "const": "HOLD_CAPTURED"
+              },
+              "holdKey": {}
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "reason",
+              "holdKey"
+            ],
+            "properties": {
+              "reason": {
+                "const": "HOLD_RELEASED"
+              },
+              "holdKey": {}
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "reason",
+              "holdKey"
+            ],
+            "properties": {
+              "reason": {
+                "const": "HOLD_EXPIRED"
+              },
+              "holdKey": {}
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "reason",
+              "holdKey",
+              "held"
+            ],
+            "properties": {
+              "reason": {
+                "const": "CAPTURE_EXCEEDS_HOLD"
+              },
+              "holdKey": {},
+              "held": {}
+            }
           }
         ]
       },
@@ -660,7 +736,12 @@
                   "PAYOUT_TOO_SOON",
                   "PAYEE_UNVERIFIED",
                   "ECONOMY_PAUSED",
-                  "CATALOG_MISMATCH"
+                  "CATALOG_MISMATCH",
+                  "UNKNOWN_HOLD",
+                  "HOLD_CAPTURED",
+                  "HOLD_RELEASED",
+                  "HOLD_EXPIRED",
+                  "CAPTURE_EXCEEDS_HOLD"
                 ]
               },
               "detail": {
@@ -1142,6 +1223,127 @@
             "type": "string",
             "pattern": "^(CREDIT|USD):-?\\d+\\.\\d{2}$",
             "description": "A currency-tagged decimal string."
+          }
+        },
+        "description": "With an authenticate function configured, the server stamps `actor` from the bearer and refuses a body that carries its own."
+      },
+      "Op_hold": {
+        "type": "object",
+        "required": [
+          "kind",
+          "idempotencyKey",
+          "userId",
+          "amount"
+        ],
+        "properties": {
+          "kind": {
+            "const": "hold"
+          },
+          "idempotencyKey": {
+            "type": "string"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/Principal"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(CREDIT|USD):-?\\d+\\.\\d{2}$",
+            "description": "A currency-tagged decimal string."
+          },
+          "expiresAt": {
+            "type": "integer"
+          },
+          "ttlMs": {
+            "type": "integer"
+          }
+        },
+        "description": "With an authenticate function configured, the server stamps `actor` from the bearer and refuses a body that carries its own."
+      },
+      "Op_capture": {
+        "type": "object",
+        "required": [
+          "kind",
+          "idempotencyKey",
+          "userId",
+          "holdKey",
+          "amount",
+          "sku",
+          "recipients"
+        ],
+        "properties": {
+          "kind": {
+            "const": "capture"
+          },
+          "idempotencyKey": {
+            "type": "string"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/Principal"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "holdKey": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(CREDIT|USD):-?\\d+\\.\\d{2}$",
+            "description": "A currency-tagged decimal string."
+          },
+          "sku": {
+            "type": "string"
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "sellerId",
+                "shareBps"
+              ],
+              "properties": {
+                "sellerId": {
+                  "type": "string"
+                },
+                "shareBps": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "merchantFunded": {
+            "type": "boolean"
+          }
+        },
+        "description": "With an authenticate function configured, the server stamps `actor` from the bearer and refuses a body that carries its own."
+      },
+      "Op_release": {
+        "type": "object",
+        "required": [
+          "kind",
+          "idempotencyKey",
+          "userId",
+          "holdKey"
+        ],
+        "properties": {
+          "kind": {
+            "const": "release"
+          },
+          "idempotencyKey": {
+            "type": "string"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/Principal"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "holdKey": {
+            "type": "string"
           }
         },
         "description": "With an authenticate function configured, the server stamps `actor` from the bearer and refuses a body that carries its own."
