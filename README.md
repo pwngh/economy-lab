@@ -223,7 +223,7 @@ Every package from `@pwngh/economy-core` down is available through one or more i
 2. **One transaction.** `submit` claims the key and checks the actor and the funds. An accepted operation adds one balanced posting, and its outbox event and recorded outcome commit with it.
 3. **The chain.** Each posting extends the hash chain of every account it touches. Editing a stored posting breaks that account's chain, and the proof names the link.
 4. **Balances.** Each account keeps a running balance. `read.health()` adds it up again from the ledger lines and names any account that drifted.
-5. **The worker.** A running worker repeats 16 sweeps on a timer, among them payouts, subscriptions, the outbox relay, signed checkpoints and re-proofs of old history.
+5. **The worker.** A running worker repeats 17 sweeps on a timer, among them payouts, subscriptions, the outbox relay, signed checkpoints and re-proofs of old history.
 6. **The proof.** `proveEconomy` recomputes every chain and checks conservation, backing and overdrafts.
 
 An app built on `@pwngh/economy` is one `economy.app.ts` file of named exports. `createApp` reads it and returns the economy, a Fetch handler and, unless it is turned off, a worker that `app.listen()` starts.
