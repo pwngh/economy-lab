@@ -13,14 +13,27 @@ import { fault, rejected, ERROR_CODES } from '#src/errors.ts';
 import { balanceDelta, lockAll, postEntry } from '#src/ledger.ts';
 import { verifiedPosting } from '#src/chain.ts';
 import { toAmount } from '#src/money.ts';
-import { assertKind, reversalKey } from '#src/operations/guards.ts';
+import { allocate } from '#src/money-arithmetic.ts';
+import {
+  REFUND_HISTORY_PREFIX,
+  assertKind,
+  reversalKey,
+} from '#src/operations/guards.ts';
 import { saleSource } from '#src/entitlements.ts';
-import { SYSTEM, baseOf, isDebitNormal } from '#src/accounts.ts';
+import {
+  SYSTEM,
+  baseOf,
+  isDebitNormal,
+  isWalletAccount,
+  promo,
+  spendable,
+} from '#src/accounts.ts';
 
 import type { Amount } from '#src/money.ts';
 import type { Ctx, Operation, Outcome } from '#src/contract.ts';
 import type { AccountRef } from '#src/accounts.ts';
 import type { AccrualRow, Leg, Posting, Sale, Unit } from '#src/ports.ts';
+import type { Transaction } from '#src/contract.ts';
 
 /**
  * Undoes a past sale, making the buyer whole even when a seller already spent their cut.
@@ -34,6 +47,9 @@ import type { AccrualRow, Leg, Posting, Sale, Unit } from '#src/ports.ts';
  * exclusive. A lost claim returns the recorded transaction as `duplicate`. The buyer's SKU
  * entitlement is revoked in the same database transaction. Returns `committed`, `duplicate`, or
  * `rejected` with `UNKNOWN_ORDER`.
+ *
+ * With `amount`, it refunds part of the sale (see {@link partialRefund}). Without one, it refunds
+ * whatever is left: the whole sale, or the remainder after partial refunds.
  *
  * @see {@link https://economy-lab-docs.pages.dev/economy/reference/operations/refund/ Refund} for
  *   the make-the-buyer-whole coverage plan.
@@ -72,11 +88,48 @@ export async function refund(
   assertSaleMatchesPosting(sale, posting);
 
   await extendLocks(unit, posting.legs);
+  if (
+    operation.amount !== undefined &&
+    operation.amount.currency !== sale.price.currency
+  ) {
+    throw fault(
+      ERROR_CODES.INVALID_AMOUNT,
+      'refund.amount must be in the currency of the sale.',
+      {
+        detail: { orderId: sale.orderId, currency: operation.amount.currency },
+      },
+    );
+  }
 
   const claimKey = reversalKey(operation.orderId);
   const claim = await unit.idempotency.claim(claimKey);
   if (!claim.claimed) {
-    return { status: 'duplicate', transaction: claim.transaction };
+    return operation.amount === undefined
+      ? { status: 'duplicate', transaction: claim.transaction }
+      : exceeds(sale, sale.price.minor);
+  }
+
+  const earlier = await refundedSoFar(unit, ctx, sale);
+  const sold = { unit, ctx, sale, posting };
+  if (
+    operation.amount !== undefined &&
+    earlier.refunded + operation.amount.minor !== sale.price.minor
+  ) {
+    return partialRefund(operation, operation.amount, { ...sold, earlier });
+  }
+  if (earlier.refunded > 0n) {
+    const transaction = await postShare(operation, {
+      unit,
+      ctx,
+      sale,
+      posting,
+      from: earlier.refunded,
+      to: sale.price.minor,
+    });
+    await unit.idempotency.record(earlier.slot, transaction);
+    await unit.idempotency.record(claimKey, transaction);
+    await revokeSale(unit, sale);
+    return { status: 'committed', transaction };
   }
 
   // The data drives the path choice, not the accrual flag. A sale that parked shares under the
@@ -111,17 +164,219 @@ export async function refund(
   // This record runs in the same database transaction as the reversal. If the refund rolls back,
   // the claim does too, and the order can still be reversed later.
   await unit.idempotency.record(claimKey, transaction);
+  await unit.idempotency.record(earlier.slot, transaction);
 
   // Sales recorded before gifting existed have no `recipientId`, so fall back to the buyer.
   // Revoke is a no-op for a sale predating ownership-at-purchase. Naming this order's source drops
   // only the grant this order made, so a second unrefunded order of the same sku keeps its
   // ownership. The revoke runs in the same database transaction as the reversal, so the two commit
   // or roll back together.
+  await revokeSale(unit, sale);
+
+  return { status: 'committed', transaction };
+}
+
+async function revokeSale(unit: Unit, sale: Sale): Promise<void> {
   await unit.entitlements.revoke(sale.recipientId ?? sale.buyerId, sale.sku, {
     source: saleSource(sale.orderId),
   });
+}
 
+type Sold = { unit: Unit; ctx: Ctx; sale: Sale; posting: Posting };
+
+const exceeds = (sale: Sale, refunded: bigint): Outcome =>
+  rejected('REFUND_EXCEEDS_ORDER', {
+    orderId: sale.orderId,
+    refundable: toAmount(sale.price.currency, sale.price.minor - refunded),
+  });
+
+/**
+ * Refunds `amount` of a sale, short of its full price; the refund that reaches the price takes
+ * the whole-order path. Refunds of one order never sum past its price: one that would is rejected
+ * with `REFUND_EXCEEDS_ORDER`, as is any after the order was reversed in full.
+ *
+ * Each refund reverses the slice of the sale between the refunded total before it and after it.
+ * The buyer's tenders get each refunded total split by {@link allocate} in the sale's proportions,
+ * ties to spendable credits, so a 50 paid as 30 credits and 20 points refunds 10 as 6 and 4. Every
+ * other account takes its sale leg scaled by the refunded total and truncated toward zero.
+ * Platform revenue takes the rounding remainder. A slice is the difference of two such totals, so
+ * the slices of a run of partial refunds that reaches the price add up to the sale, leg for leg.
+ *
+ * Seller clawbacks are capped at what each seller holds, as in a full refund; platform accounts
+ * reverse in full. A sale whose seller shares were parked under the accrual split refunds only in
+ * full.
+ */
+async function partialRefund(
+  operation: Extract<Operation, { kind: 'refund' }>,
+  amount: Amount,
+  sold: Sold & { earlier: { refunded: bigint; slot: string } },
+): Promise<Outcome> {
+  const { unit, sale, earlier } = sold;
+  const total = earlier.refunded + amount.minor;
+  if (total > sale.price.minor) {
+    return exceeds(sale, earlier.refunded);
+  }
+  const rows = await unit.accruals.claimByOrder(sale.orderId);
+  if (rows.some((row) => row.txnId === sale.txnId)) {
+    throw fault(
+      ERROR_CODES.MALFORMED_OPERATION,
+      'refund.amount short of the price is not supported for a sale under the accrual split; refund the whole order.',
+      { detail: { orderId: sale.orderId } },
+    );
+  }
+  const transaction = await postShare(operation, {
+    ...sold,
+    from: earlier.refunded,
+    to: total,
+  });
+  await unit.idempotency.record(earlier.slot, transaction);
   return { status: 'committed', transaction };
+}
+
+// Each refund of an order takes the next `refunded:<orderId>:<n>` slot and records its posting
+// there, so the slots read back as the order's refund history. A slot's verified posting carries
+// the refunded total in `meta.refunded`; a whole-order refund that predates partial refunds
+// carries none, and counts as the full price.
+async function refundedSoFar(
+  unit: Unit,
+  ctx: Ctx,
+  sale: Sale,
+): Promise<{ refunded: bigint; slot: string }> {
+  let refunded = 0n;
+  for (let n = 1; ; n += 1) {
+    const slot = `${REFUND_HISTORY_PREFIX}${sale.orderId}:${n}`;
+    const claim = await unit.idempotency.claim(slot);
+    if (claim.claimed) {
+      return { refunded, slot };
+    }
+    const prior = await verifiedPosting(
+      { ledger: unit.ledger, digest: ctx.digest },
+      claim.transaction.id,
+    );
+    if (prior === null) {
+      throw fault(
+        ERROR_CODES.CHAIN_BROKEN,
+        'A refund slot names a posting the ledger does not hold; refusing to refund past unverifiable history.',
+        { retryable: false, detail: { orderId: sale.orderId, slot } },
+      );
+    }
+    if (
+      prior.meta.kind !== 'refund' ||
+      prior.meta.orderId !== sale.orderId ||
+      prior.meta.reversedTxnId !== sale.txnId
+    ) {
+      throw fault(
+        ERROR_CODES.CHAIN_BROKEN,
+        'A refund slot names a posting that does not refund this sale; refusing to refund past it.',
+        { retryable: false, detail: { orderId: sale.orderId, slot } },
+      );
+    }
+    const total = prior.meta.refunded;
+    refunded = typeof total === 'string' ? BigInt(total) : sale.price.minor;
+  }
+}
+
+// Posts the reversal of the sale's slice between refunded totals `from` and `to`.
+async function postShare(
+  operation: Extract<Operation, { kind: 'refund' }>,
+  share: Sold & { from: bigint; to: bigint },
+): Promise<Transaction> {
+  const { unit, ctx, sale, posting, from, to } = share;
+  const before = legsAt(posting, sale, from);
+  const after = legsAt(posting, sale, to);
+  const slice: Leg[] = [];
+  for (const [account, minor] of after) {
+    const delta = minor - (before.get(account) ?? 0n);
+    if (delta !== 0n) {
+      slice.push({ account, amount: toAmount(sale.price.currency, delta) });
+    }
+  }
+  const meta = refundMeta(operation, sale, null);
+  meta.amount = (to - from).toString();
+  meta.refunded = to.toString();
+  return postEntry(unit.ledger, {
+    txnId: ctx.ids.next('txn'),
+    legs: await sliceReversal(unit, slice),
+    meta,
+  });
+}
+
+// Reverses a slice of a sale. A seller's clawback is capped at what the seller holds, with the
+// rest booked to RECEIVABLE, as in a full refund. Platform accounts reverse in full, so the
+// rounding a slice leaves on platform revenue nets out over the order's refunds.
+async function sliceReversal(
+  unit: Unit,
+  slice: ReadonlyArray<Leg>,
+): Promise<Leg[]> {
+  const legs: Leg[] = [];
+  let shortfall = 0n;
+  for (const d of foldDeltas(slice)) {
+    if (d.delta < 0n) {
+      legs.push(raiseLeg(d.account, toAmount(d.currency, -d.delta)));
+    } else if (d.delta > 0n && !isWalletAccount(d.account)) {
+      legs.push(lowerLeg(d.account, toAmount(d.currency, d.delta)));
+    } else if (d.delta > 0n) {
+      const onHand = await balanceUp(unit, d.account);
+      const covered = onHand < d.delta ? (onHand > 0n ? onHand : 0n) : d.delta;
+      if (covered > 0n) {
+        legs.push(lowerLeg(d.account, toAmount(d.currency, covered)));
+      }
+      shortfall += d.delta - covered;
+    }
+  }
+  if (shortfall > 0n) {
+    legs.push(raiseLeg(SYSTEM.RECEIVABLE, toAmount('CREDIT', shortfall)));
+  }
+  return legs;
+}
+
+// The sale's legs, folded per account, as they would be for a sale of `refunded` out of its
+// price. At the full price this is the sale's own folded legs.
+function legsAt(
+  posting: Posting,
+  sale: Sale,
+  refunded: bigint,
+): Map<AccountRef, bigint> {
+  const price = sale.price.minor;
+  const folded = new Map<AccountRef, bigint>();
+  for (const leg of posting.legs) {
+    folded.set(leg.account, (folded.get(leg.account) ?? 0n) + leg.amount.minor);
+  }
+  const tenders = [spendable(sale.buyerId), promo(sale.buyerId)].filter(
+    (account) => (folded.get(account) ?? 0n) > 0n,
+  );
+  const paid = tenders.reduce((sum, account) => sum + folded.get(account)!, 0n);
+  if (paid !== price) {
+    throw fault(
+      ERROR_CODES.CHAIN_BROKEN,
+      'A sale posting does not charge its buyer its price; refusing to split a refund of it.',
+      {
+        retryable: false,
+        detail: { orderId: sale.orderId, txnId: sale.txnId },
+      },
+    );
+  }
+  const revenue =
+    [...folded.keys()].find((account) => baseOf(account) === SYSTEM.REVENUE) ??
+    SYSTEM.REVENUE;
+
+  const at = new Map<AccountRef, bigint>();
+  const split = allocate(
+    refunded,
+    tenders.map((account) => folded.get(account)!),
+  );
+  tenders.forEach((account, i) => at.set(account, split[i]!));
+  let sum = split.reduce((total, minor) => total + minor, 0n);
+  for (const [account, minor] of folded) {
+    if (tenders.includes(account) || account === revenue) {
+      continue;
+    }
+    const scaled = (minor * refunded) / price;
+    at.set(account, scaled);
+    sum += scaled;
+  }
+  at.set(revenue, -sum);
+  return at;
 }
 
 // The request names only an order id, so the framework locked just the fixed system accounts

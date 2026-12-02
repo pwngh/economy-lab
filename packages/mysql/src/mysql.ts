@@ -1109,6 +1109,7 @@ function createIdempotencyStore(exec: MysqlExecutor): IdempotencyStore {
         exec,
         `DELETE FROM idempotency
           WHERE created_at < FROM_UNIXTIME(? / 1000)
+            AND \`key\` NOT LIKE 'refunded:%'
           ORDER BY created_at
           LIMIT ?`,
         [cutoffMs, limit],

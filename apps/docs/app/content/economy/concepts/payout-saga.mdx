@@ -11,7 +11,7 @@ notes:
     href: 'https://patents.google.com/patent/US3886525'
 sourceRefs:
   [
-    'src/ports.ts#L1729-L1735 · SAGA_STATES',
+    'src/ports.ts#L1730-L1736 · SAGA_STATES',
     'src/operations/requestPayout.ts · requestPayout',
     'src/worker/payouts.ts · advanceDuePayouts',
   ]
@@ -41,7 +41,7 @@ The same shape covers anything that outlives one request. [Subscriptions](/econo
 
 ## The states
 
-`requestPayout` does not pay. It reserves the credits (`debit earned → credit payout_reserve`, two [`CREDIT` legs](/economy/concepts/accounts-and-double-entry/) that cancel out). It also opens a `Saga`: a record whose `state` walks through `SagaState` (see <SourceLink to="src/ports.ts#L1729-L1735 · SAGA_STATES" />).
+`requestPayout` does not pay. It reserves the credits (`debit earned → credit payout_reserve`, two [`CREDIT` legs](/economy/concepts/accounts-and-double-entry/) that cancel out). It also opens a `Saga`: a record whose `state` walks through `SagaState` (see <SourceLink to="src/ports.ts#L1730-L1736 · SAGA_STATES" />).
 
 The enum includes `REQUESTED`, `RESERVED`, `SUBMITTED`, `SETTLED`, and `FAILED`. Normal requests start at `RESERVED`: setting aside the credits and creating the record happen in one database transaction. A crash rolls back both or leaves both committed. The worker does not advance `REQUESTED` rows. Run the example to see the opening record:
 
@@ -69,7 +69,7 @@ Failure arrives the same way, and promptly. The common real-world failure is asy
 Three guards let the worker retry a step without paying twice.
 
 - **The call to the rail is idempotent**, keyed by the saga id (`key: saga.id`), so a retried submit still pays once. The settlement webhook is deduped on the provider's event id, so a redelivered settlement settles once.
-- **Each state change is a compare-and-set.**<Cite n={2} /> `sagas.advance(id, from, to, patch)` moves a saga only if it is still in `from`, and returns `false` (changing nothing) otherwise. So two sweeps racing the same saga can't both advance it. A step that re-asserts the state it is already in gets no exclusion from that predicate, because every racing sweep satisfies it; such a step passes `expectAttempts` as a second predicate, which is how the attempt counter stays exact (see <SourceLink to="src/ports.ts#L1098-L1104 · SagaStore.advance" />).
+- **Each state change is a compare-and-set.**<Cite n={2} /> `sagas.advance(id, from, to, patch)` moves a saga only if it is still in `from`, and returns `false` (changing nothing) otherwise. So two sweeps racing the same saga can't both advance it. A step that re-asserts the state it is already in gets no exclusion from that predicate, because every racing sweep satisfies it; such a step passes `expectAttempts` as a second predicate, which is how the attempt counter stays exact (see <SourceLink to="src/ports.ts#L1099-L1105 · SagaStore.advance" />).
 - **A stuck payout is given up on.** A submit throw the rail classified non-retryable fails the payout at once — a refusal is not an unknown outcome to wait on. Otherwise `maxPayoutAttempts` stops further hand-off retries without declaring the payment failed. An unknown outcome remains `SUBMITTED` until the timeout policy permits a return: past `maxPayoutAgeMs`, with no settlement webhook and no provider evidence that blocks the timeout. Either way the sweep flips the saga to `FAILED` and, in the same transaction, posts the exact reverse of the reservation (`debit payout_reserve → credit earned`). That returns the credits to the seller (see <SourceLink to="src/worker/payouts.ts#L114-L181 · deadLetter" />).
 
 <Callout type="warning">
@@ -101,7 +101,7 @@ A `RESERVED` payout pays at most once, and its reserve is released exactly once:
 
 The enforcement lives in three places, and you can verify each one in the source.
 
-- **The store's compare-and-set method.** `SagaStore.advance` is a conditional update that returns whether it changed a row, so the handler can detect and stand down on a lost race (see <SourceLink to="src/ports.ts#L1023-L1065 · SagaStore" />).
+- **The store's compare-and-set method.** `SagaStore.advance` is a conditional update that returns whether it changed a row, so the handler can detect and stand down on a lost race (see <SourceLink to="src/ports.ts#L1024-L1066 · SagaStore" />).
 - **One transaction for each money movement.** Reservation, settlement, and reversal commit their ledger entries and state changes together. The submission step moves no money; it records `SUBMITTED` before making the external call.
 - **Idempotent external calls and dedupe.** `processor.submitPayout` is keyed by the saga id (see <SourceLink to="src/ports.ts#L238-L254 · Processor" />). Inbound provider events are deduped by event id before they apply. So a redelivered webhook or a retried submit resolves to the same money move at most once.
 

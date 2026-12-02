@@ -154,9 +154,9 @@ test('the file steps partition every test file, and nothing else defines that se
   // Exact, because a roster that quietly empties still satisfies a partition.
   assert.deepEqual(
     rosters.map((roster) => roster.length),
-    [168, 6, 6, 2, 1, 1, 1, 1, 1, 1],
+    [168, 6, 7, 2, 1, 1, 1, 1, 1, 1],
   );
-  assert.equal(ALL_TEST_FILES.length, 188);
+  assert.equal(ALL_TEST_FILES.length, 189);
 });
 
 test('every test file the table runs still exists', () => {
