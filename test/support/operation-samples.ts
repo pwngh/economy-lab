@@ -65,6 +65,7 @@ export const SAMPLES: {
     idempotencyKey: SAMPLE_KEY,
     actor: SAMPLE_ACTOR,
     orderId: 'ord_8821',
+    amount: toAmount('CREDIT', 1_000n),
     reason: 'buyer request',
   },
   clawback: {

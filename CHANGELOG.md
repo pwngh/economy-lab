@@ -7,6 +7,10 @@ Notable changes to `@pwngh/economy-lab`, newest first. Dates are npm publish dat
 ### Added
 
 - `spend.merchantFunded` pays no seller for the part paid with promo credit; the posting retires the grant and records `merchantFunded` in its meta.
+- `refund` takes an optional `amount` and refunds part of a sale; refunds of one order never sum past its price.
+- A partial refund splits the buyer's share across the sale's tenders by largest remainder, so 10.00 of a 30.00-credit, 20.00-point payment returns 6.00 and 4.00.
+- `REFUND_EXCEEDS_ORDER` declines a refund past what the order has left; its `refundable` is the remainder.
+- Idempotency retention keeps `refunded:` keys, an order's refund history, in every bundled store. Breaking: a custom store's `idempotency.deleteOlderThan` must keep them too.
 - `TableSizes` and `CapacityReport.tables` carry `entitlements`, counting revoked and live rows alike. `read.capacity()` states a fact past `CAPACITY_THRESHOLDS.tableRows` naming the table
   as one row per purchase and its retention as a host policy decision. Breaking: a custom `Store`
   offering `tableSizes` must return the count.

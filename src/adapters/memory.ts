@@ -71,6 +71,7 @@ import type {
 } from '#src/ports.ts';
 import type { EntitlementAttributes } from '#src/contract.ts';
 import type { EntitlementRowRef } from '#src/entitlements.ts';
+import { REFUND_HISTORY_PREFIX } from '#src/operations/guards.ts';
 
 // --- Per-store undo log -----------------------------------------------------------
 
@@ -844,7 +845,10 @@ function createIdempotencyStore(deps: {
 
     deleteOlderThan: async (cutoffMs, limit, _options?: CallOptions) => {
       const due = [...at.entries()]
-        .filter(([, bornAt]) => bornAt < cutoffMs)
+        .filter(
+          ([key, bornAt]) =>
+            bornAt < cutoffMs && !key.startsWith(REFUND_HISTORY_PREFIX),
+        )
         .sort((a, b) => a[1] - b[1])
         .slice(0, limit);
       for (const [key] of due) {

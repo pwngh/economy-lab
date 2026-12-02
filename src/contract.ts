@@ -129,6 +129,11 @@ export type Operation =
       idempotencyKey: string;
       actor: Principal;
       orderId: string;
+      /**
+       * Refunds part of the sale, in the price's currency. Omitted, the whole remaining payment is
+       * refunded. Refunds of one order never sum past its price.
+       */
+      amount?: Amount;
       reason?: string;
     }
   | {
@@ -284,6 +289,12 @@ export type RejectionDetail =
     }
   | { readonly reason: 'DUPLICATE_ORDER'; readonly orderId: string }
   | { readonly reason: 'UNKNOWN_ORDER'; readonly orderId: string }
+  | {
+      readonly reason: 'REFUND_EXCEEDS_ORDER';
+      readonly orderId: string;
+      /** What is left to refund on the order. */
+      readonly refundable: Amount;
+    }
   | {
       readonly reason: 'NOT_ENTITLED';
       readonly userId: string;

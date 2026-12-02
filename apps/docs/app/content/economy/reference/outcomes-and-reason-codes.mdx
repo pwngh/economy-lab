@@ -5,9 +5,9 @@ order: 20
 status: stable
 sourceRefs:
   [
-    'src/contract.ts#L327 · Outcome',
+    'src/contract.ts#L338 · Outcome',
     'src/errors.ts#L27 · RejectionCode',
-    'src/errors.ts#L108 · ERROR_CODES',
+    'src/errors.ts#L112 · ERROR_CODES',
   ]
 related: ['economy/reference/the-economy', 'economy/reference/configuration']
 ---
@@ -119,6 +119,7 @@ map to the pages under [operations](/economy/reference/operations/).
 | `RISK_DENIED`          | The [velocity / abuse check](/economy/concepts/spend-velocity/) declined this request.                     | <ApiLink to="variables/economy-lab.spend" />, <ApiLink to="variables/economy-lab.subscribe" />, <ApiLink to="variables/economy-lab.topUp" />, <ApiLink to="variables/economy-lab.grantPromo" />, <ApiLink to="variables/economy-lab.requestPayout" /> (every risk-screened write) |
 | `DUPLICATE_ORDER`      | A `spend` reused an `orderId` that already has a completed sale, but carried a different `idempotencyKey`. | <ApiLink to="variables/economy-lab.spend" />                                                                                  |
 | `UNKNOWN_ORDER`        | No sale was found for the `orderId` the request refers to.                                                 | <ApiLink to="variables/economy-lab.refund" />                                                                                 |
+| `REFUND_EXCEEDS_ORDER` | A refund asked for more than the order has left to refund.                                                 | <ApiLink to="variables/economy-lab.refund" />                                                                                 |
 | `NOT_ENTITLED`         | The user doesn't own the item or feature the request needs.                                                | <ApiLink to="variables/economy-lab.revokeEntitlement" />                                                                      |
 | `UNKNOWN_SUBSCRIPTION` | No subscription matched the request.                                                                       | <ApiLink to="variables/economy-lab.cancelSubscription" />                                                                     |
 | `ALREADY_SUBSCRIBED`   | The user already has an active subscription to this `sku` / seller; a second would double-bill.            | <ApiLink to="variables/economy-lab.subscribe" />                                                                              |

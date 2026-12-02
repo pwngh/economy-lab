@@ -32,6 +32,8 @@ export type RejectionCode =
   | 'FUNDS_IMMATURE'
   | 'NOT_ENTITLED'
   | 'UNKNOWN_ORDER'
+  // A refund asked for more than the order has left to refund.
+  | 'REFUND_EXCEEDS_ORDER'
   // A spend reused an orderId that already has a completed sale but carried a different
   // idempotencyKey. An orderId identifies a unique purchase, so the second charge is declined.
   | 'DUPLICATE_ORDER'
@@ -59,6 +61,7 @@ export const REJECTION_CODES = [
   'FUNDS_IMMATURE',
   'NOT_ENTITLED',
   'UNKNOWN_ORDER',
+  'REFUND_EXCEEDS_ORDER',
   'DUPLICATE_ORDER',
   'UNKNOWN_SUBSCRIPTION',
   'ALREADY_SUBSCRIBED',
@@ -87,6 +90,7 @@ export const REJECTION_SPEC: {
   FUNDS_IMMATURE: { fields: ['source', 'availableAt'] },
   NOT_ENTITLED: { fields: ['userId', 'sku'] },
   UNKNOWN_ORDER: { fields: ['orderId'] },
+  REFUND_EXCEEDS_ORDER: { fields: ['orderId', 'refundable'] },
   DUPLICATE_ORDER: { fields: ['orderId'] },
   UNKNOWN_SUBSCRIPTION: { fields: ['subscriptionId'] },
   ALREADY_SUBSCRIBED: { fields: ['userId', 'sku'] },

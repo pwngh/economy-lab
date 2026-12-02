@@ -5,7 +5,7 @@ order: 30
 status: stable
 sourceRefs:
   [
-    'src/operations/refund.ts#L41 · refund',
+    'src/operations/refund.ts#L57 · refund',
     'src/operations/registry.ts#L64 · refund',
   ]
 apiRefs: ['variables/economy-lab.refund']
@@ -17,7 +17,7 @@ import refundHttp from '../../../../snippets/http/refund.sh?shiki';
 
 <ApiLink to="variables/economy-lab.refund" /> reverses a completed [`spend`](/economy/reference/operations/spend/). It returns the buyer the full price they paid, then unwinds the sale account by account.
 
-You name the order, not the buyer or the amount. The handler reads those off the recorded sale. Pass the `orderId` from the original spend. A `reason` for the audit trail is optional:
+You name the order, not the buyer. The handler reads the buyer and the price off the recorded sale. Pass the `orderId` from the original spend. An `amount` refunds part of the sale, and a `reason` for the audit trail is optional:
 
 <CallTabs name="refund" http={refundHttp}>
 
@@ -37,7 +37,7 @@ const outcome = await economy.submit(
 
 The buyer gets the full price back. Each seller is debited only up to the balance they still hold. Any uncollectable remainder is booked as a debt to the platform.
 
-The one business decline is an order the ledger never sold. It comes back as data, not an exception:
+An order the ledger never sold comes back as data, not an exception:
 
 ```ts
 if (outcome.status === 'rejected' && outcome.detail.reason === 'UNKNOWN_ORDER') {
@@ -54,6 +54,7 @@ The payload is one `refund` variant of [`Operation`](/economy/reference/the-econ
 | `idempotencyKey` | `string`                                                   | (required) | A retried submit with the same key runs at most once. See [idempotency](/economy/concepts/idempotency/).           |
 | `actor`          | [`Principal`](/economy/concepts/actors-and-authorization/) | (required) | Who is asking. Must be `system` or `operator`, see [Authorization](#authorization).                                |
 | `orderId`        | `string`                                                   | (required) | The order to reverse, from the original `spend`. A blank or whitespace-only value throws.                          |
+| `amount`         | `Amount`                                                   | —          | Refunds this much of the sale, in its currency. Omitted, refunds what is left. See [Partial refunds](#partial-refunds). |
 | `reason`         | `string`                                                   | —          | Optional note recorded in the reversing transaction's metadata.                                                    |
 
 ## Returns
@@ -62,7 +63,7 @@ The payload is one `refund` variant of [`Operation`](/economy/reference/the-econ
 
 - `committed`: the reversal posted. `transaction` is the reversing posting.
 - `duplicate`: the order was already reversed, by an earlier refund or a [`clawback`](/economy/reference/operations/clawback/). `transaction` is the recorded reversal.
-- `rejected`: no sale was found for the order. The only `RejectionCode` here is `UNKNOWN_ORDER`.
+- `rejected`: `UNKNOWN_ORDER` when no sale was found for the order, or `REFUND_EXCEEDS_ORDER` when the refund would pass what the order has left. Its `refundable` says how much that is.
 
 ## Postings
 
@@ -75,6 +76,33 @@ A sale charged under [the accrual split](/economy/concepts/accrual-split/) rever
   is why each seller clawback is capped at the balance on hand and the rest
   becomes a receivable rather than a debit the seller can't cover.
 </Callout>
+
+## Partial refunds
+
+With `amount`, a refund returns part of the sale. Refunds of one order never sum past its price. A refund past that is declined with `REFUND_EXCEEDS_ORDER`, and so is any refund after the order was reversed in full.
+
+```ts
+await economy.submit(
+  refund({
+    idempotencyKey: 'refund_ord_1_laces',
+    actor: systemActor('support'),
+    orderId: 'ord_1',
+    amount: credits(10),
+  }),
+);
+```
+
+Each refund reverses its slice of the sale, in the sale's proportions:
+
+- **The buyer's tenders** split the slice by largest remainder, ties to spendable credits. A 50.00 sale paid as 30.00 credits and 20.00 points refunds 10.00 as 6.00 and 4.00.
+- **Every other account** takes its sale leg scaled by the refunded total, truncated toward zero.
+- **Platform revenue** takes the rounding remainder.
+
+A slice is the difference between two refunded totals, so the slices of any run of partial refunds that reaches the price add up to the sale, leg for leg. The refund that reaches the price reverses the order: it revokes the item, and a later whole-order refund comes back `duplicate`. Without `amount`, a refund after partial refunds returns what is left.
+
+Seller clawbacks are capped at what each seller holds, as in a full refund. Platform accounts reverse in full. A sale charged under [the accrual split](/economy/concepts/accrual-split/) refunds only in full.
+
+An order's refund history is kept as [idempotency](/economy/concepts/idempotency/) records, like its whole-order reversal. If you run idempotency retention, set its horizon past the last day an order can be refunded.
 
 ## Authorization
 

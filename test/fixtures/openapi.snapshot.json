@@ -491,6 +491,21 @@
             "type": "object",
             "required": [
               "reason",
+              "orderId",
+              "refundable"
+            ],
+            "properties": {
+              "reason": {
+                "const": "REFUND_EXCEEDS_ORDER"
+              },
+              "orderId": {},
+              "refundable": {}
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "reason",
               "orderId"
             ],
             "properties": {
@@ -637,6 +652,7 @@
                   "FUNDS_IMMATURE",
                   "NOT_ENTITLED",
                   "UNKNOWN_ORDER",
+                  "REFUND_EXCEEDS_ORDER",
                   "DUPLICATE_ORDER",
                   "UNKNOWN_SUBSCRIPTION",
                   "ALREADY_SUBSCRIBED",
@@ -771,6 +787,11 @@
           },
           "orderId": {
             "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(CREDIT|USD):-?\\d+\\.\\d{2}$",
+            "description": "A currency-tagged decimal string."
           },
           "reason": {
             "type": "string"

@@ -780,7 +780,8 @@ export interface IdempotencyStore {
 
   /**
    * The retention delete. It removes up to `limit` rows created before `cutoffMs`,
-   * oldest first, and returns the count. A deleted key is open again — a duplicate request
+   * oldest first, and returns the count. Keys starting `refunded:` are an order's refund history
+   * and are kept. A deleted key is open again — a duplicate request
    * re-executes — so the caller's horizon must exceed every client retry window. Optional; a
    * store without it skips the idempotency retention lane.
    */

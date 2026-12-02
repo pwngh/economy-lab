@@ -813,6 +813,8 @@ function operationAmount(operation: Operation): Amount | null {
     case 'spend':
     case 'subscribe':
       return operation.price;
+    case 'refund':
+      return operation.amount ?? null;
     default:
       return null;
   }

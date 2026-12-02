@@ -51,7 +51,7 @@ const NOCOPY = /\bnocopy\b/;
 // The three exact counts of the compiled set, edited deliberately when the docs change. A sample
 // count that fell would mean the extractor stopped matching fences (a meta-grammar change, most
 // likely), not that the docs shrank.
-const EXPECTED = { fences: 107, nocopy: 1, compiled: 106 };
+const EXPECTED = { fences: 108, nocopy: 1, compiled: 107 };
 
 function mdxFiles(dir) {
   return readdirSync(dir, { withFileTypes: true, recursive: true })

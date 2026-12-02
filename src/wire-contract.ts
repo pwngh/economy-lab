@@ -66,7 +66,7 @@ export const OPERATION_FIELDS: {
     giftTo: 'string?',
     merchantFunded: 'boolean?',
   },
-  refund: { orderId: 'string', reason: 'string?' },
+  refund: { orderId: 'string', amount: 'amount?', reason: 'string?' },
   clawback: {
     userId: 'string',
     amount: 'amount',

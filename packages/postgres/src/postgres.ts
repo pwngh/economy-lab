@@ -1131,6 +1131,7 @@ function createIdempotencyStore(q: Queryable): IdempotencyStore {
           where key in (
             select key from idempotency
              where created_at < to_timestamp($1 / 1000.0)
+               and key not like 'refunded:%'
              order by created_at
              limit $2)`,
         [cutoffMs, limit],

@@ -161,6 +161,12 @@ export function reversalKey(id: string): string {
 }
 
 /**
+ * The prefix of an order's refund history keys, `refunded:<orderId>:<n>`. Idempotency retention
+ * keeps them, so an order's refunded total outlives any retention horizon.
+ */
+export const REFUND_HISTORY_PREFIX = 'refunded:';
+
+/**
  * Builds the receipt for an operation that changes state but moves no money. A committed result
  * must carry a Transaction, so this returns one with empty legs and links.
  */
